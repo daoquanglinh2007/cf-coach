@@ -1,0 +1,16 @@
+syntax = "proto3";
+package coach.v1;
+option go_package = "github.com/<your-github>/cfcoach/api/internal/gen/coach/v1;coachv1";
+service CoachService {
+rpc Recommend(RecommendRequest) returns (RecommendResponse);
+rpc PredictSolve(PredictSolveRequest) returns (PredictSolveResponse);
+}
+message RecommendRequest { string handle = 1; int32 count = 2; repeated
+string tags = 3; }
+message Recommendation { string problem_id = 1; float p_solve = 2; string
+reason = 3; }
+message RecommendResponse { repeated Recommendation items = 1; string
+model_version = 2; }
+message PredictSolveRequest { string handle = 1; repeated string problem_ids
+= 2; }
+message PredictSolveResponse { map<string, float> p_solve = 1; }

@@ -1,0 +1,55 @@
+# ---------- Secrets ----------
+.env
+.env.*
+!.env.example
+
+# ---------- OS / editors ----------
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# ---------- Go (api/) ----------
+/bin/
+api/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# ---------- Python (ml/) ----------
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ---------- ML artifacts and data ----------
+ml/artifacts/
+data/
+*.onnx
+*.pt
+*.pth
+*.parquet
+.cache/
+
+# ---------- Node / frontend (web/) ----------
+node_modules/
+web/dist/
+*.tsbuildinfo
+npm-debug.log*
+.vite/
+
+# ---------- Databases / Docker ----------
+pgdata/
+*.dump
+*.sql.gz
+
+# ---------- Logs ----------
+*.log
