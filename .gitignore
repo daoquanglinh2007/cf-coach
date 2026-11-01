@@ -15,6 +15,7 @@ Thumbs.db
 # ---------- Go (api/) ----------
 /bin/
 api/bin/
+api/api
 *.exe
 *.test
 *.out
