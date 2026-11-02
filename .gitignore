@@ -54,3 +54,6 @@ pgdata/
 
 # ---------- Logs ----------
 *.log
+
+# ---------- Learning ----------
+learning/
