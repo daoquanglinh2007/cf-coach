@@ -17,8 +17,14 @@ function App() {
     const controller = new AbortController()
 
     fetch('/api/healthz', { signal: controller.signal })
-      // 503 still has a JSON body, so parse it regardless of res.ok
-      .then((res) => res.json() as Promise<HealthResponse>)
+      .then((res) => {
+        // Go sends JSON even with a 503. Anything else, like Vite's empty 502
+        // when the API is down, means the API itself didn't answer.
+        if (!res.headers.get('content-type')?.includes('application/json')) {
+          throw new Error(`The API did not respond (HTTP ${res.status})`)
+        }
+        return res.json() as Promise<HealthResponse>
+      })
       .then((data) => setHealth({ kind: 'loaded', data }))
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
