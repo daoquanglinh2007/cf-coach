@@ -11,9 +11,9 @@ This doc describes the system **as it is in the repo**, with planned parts marke
 | Component | Tech | Owns |
 |---|---|---|
 | `web/` | React + TypeScript + Vite + Tailwind v4 | The dashboard. Talks only to the Go API (Vite proxies `/api` → `:8080` in dev). |
-| `api/` — HTTP server (`cmd/api`) | Go, chi, pgx v5, go-redis, sqlc | All public HTTP. All database **writes**. Similar-problem search via pgvector. |
-| `api/` — worker (`cmd/worker`) *(planned, T1.6)* | Go, asynq | Codeforces ingestion jobs. The only component that calls Codeforces. |
-| `ml/` — model server *(planned, T3.1)* | Python, ONNX Runtime, grpcio | Solve-probability inference behind gRPC. |
+| `api/` — HTTP server (`cmd/api`) | Go, chi, pgx v5, go-redis, sqlc | All public HTTP. Enqueues sync jobs. Similar-problem search via pgvector. |
+| `api/` — worker (`cmd/worker`) *(planned, T1.6)* | Go, asynq | Codeforces ingestion jobs and the database writes they make. The only component that calls Codeforces. |
+| `ml/` — model server *(planned, T3.2)* | Python, ONNX Runtime, grpcio | Solve-probability inference behind gRPC. |
 | `ml/` — training jobs *(planned, Phase 2)* | Python, PyTorch, sentence-transformers | Offline training → `model.onnx`; problem embeddings → `problems.embedding`. |
 | PostgreSQL 17 + pgvector | Docker (`compose.yaml`) | Source of truth for all data, including 384-dim problem embeddings. |
 | Redis 7 | Docker (`compose.yaml`) | Job queue (asynq), global Codeforces rate limiter, response cache. |
@@ -21,8 +21,9 @@ This doc describes the system **as it is in the repo**, with planned parts marke
 
 **Design rules**
 
-1. Go owns HTTP, ingestion and database writes; Python owns ML. The boundary is
-   the gRPC contract in `proto/coach/v1/coach.proto`.
+1. Go owns HTTP, ingestion and database writes; Python owns ML. The one exception
+   is the embedding job, which writes `problems.embedding`. The boundary is the
+   gRPC contract in `proto/coach/v1/coach.proto`.
 2. Every ML feature is computed only from data *before* the moment being
    predicted (no leakage), so evaluation numbers are honest.
 
@@ -145,12 +146,12 @@ steps of 100, `solved ⇔ solved_at IS NOT NULL`, `solved_at ≥ first_attempted
 
 `refresh_problems` must run before any user sync, because `submissions.problem_id` references `problems.id`.
 
-**Recommend** *(planned, T3.x)*
+**Recommend** *(planned, T3.2–T3.6)*
 1. `GET /api/users/{handle}/recommendations` → Go checks the Redis cache.
 2. On a miss, Go calls `CoachService.Recommend` over gRPC with an 800 ms deadline.
 3. If the ML service is down or slow, Go falls back to an Elo-based estimate, so the user always gets an answer.
 
-**Similar problems** *(planned, T3.4)*: Go queries `problems.embedding` with pgvector nearest-neighbour search (HNSW index added in T2.11).
+**Similar problems** *(planned, T3.5)*: Go queries `problems.embedding` with pgvector nearest-neighbour search (HNSW index added in T2.11).
 
 **Train** *(planned, Phase 2)*: Python reads `attempts`, splits by time, builds leak-free features, trains Elo / logistic / MLP models, calibrates, and exports `model.onnx`.
 
@@ -162,8 +163,8 @@ steps of 100, `solved ⇔ solved_at IS NOT NULL`, `solved_at ≥ first_attempted
 | `POST` | `/api/users/{handle}/sync` | planned, T1.9 |
 | `GET` | `/api/jobs/{id}` | planned, T1.9 |
 | `GET` | `/api/users/{handle}/profile` | planned, T1.10 |
-| `GET` | `/api/users/{handle}/recommendations?count=&tag=` | planned, T3.x |
-| `GET` | `/api/problems/{id}/similar?k=` | planned, T3.4 |
+| `GET` | `/api/users/{handle}/recommendations?count=&tag=` | planned, T3.4 |
+| `GET` | `/api/problems/{id}/similar?k=` | planned, T3.5 |
 
 Middleware on every request: request ID, panic recovery, 30 s timeout. The
 server has read/write/idle timeouts and shuts down gracefully on SIGINT/SIGTERM.
