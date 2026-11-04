@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,19 +14,25 @@ import (
 	"time"
 )
 
+type Limiter interface {
+	Wait(ctx context.Context) error
+}
+
 type Client struct {
 	baseURL     string
 	http        *http.Client
 	maxAttempts int
-	backoff     time.Duration // wait before the first retry, then double it
+	backoff     time.Duration
+	limiter     Limiter
 }
 
-func NewClient(baseURL string) *Client {
+func NewClient(baseURL string, limiter Limiter) *Client {
 	return &Client{
 		baseURL:     baseURL,
 		http:        &http.Client{Timeout: 10 * time.Second},
 		maxAttempts: 4,
 		backoff:     1 * time.Second,
+		limiter:     limiter,
 	}
 }
 
@@ -35,11 +43,17 @@ func classify(statusCode int, comment string) error {
 	if strings.Contains(comment, "User with handle") && strings.Contains(comment, "not found") {
 		return ErrHandleNotFound
 	}
+	if statusCode >= 500 {
+		return fmt.Errorf("%w: status %d: %s", ErrUnavailable, statusCode, comment)
+	}
 	return &APIError{StatusCode: statusCode, Comment: comment}
 }
 
 func get[T any](ctx context.Context, c *Client, method string, params url.Values) (T, error) {
 	var zero T
+	if err := c.limiter.Wait(ctx); err != nil {
+		return zero, err
+	}
 
 	reqURL := c.baseURL + "/" + method + "?" + params.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
@@ -53,17 +67,28 @@ func get[T any](ctx context.Context, c *Client, method string, params url.Values
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 500 {
-		return zero, fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return zero, fmt.Errorf("%w: read body: %w", ErrUnavailable, err)
+	}
+
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return zero, ErrRateLimited
 	}
 
 	var env Envelope[T]
-	if err := json.NewDecoder(resp.Body).Decode(&env); err != nil {
-		return zero, fmt.Errorf("%w: %v", ErrInvalidResponse, err)
-	}
-
-	if env.Status != "OK" {
+	decodeErr := json.Unmarshal(body, &env)
+	if decodeErr == nil && env.Status == "FAILED" {
 		return zero, classify(resp.StatusCode, env.Comment)
+	}
+	if resp.StatusCode >= 500 {
+		return zero, fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
+	}
+	if decodeErr != nil {
+		return zero, fmt.Errorf("%w: %w", ErrInvalidResponse, decodeErr)
+	}
+	if env.Status != "OK" {
+		return zero, fmt.Errorf("%w: unexpected status %q", ErrInvalidResponse, env.Status)
 	}
 
 	return env.Result, nil
@@ -86,6 +111,9 @@ func getWithRetry[T any](ctx context.Context, c *Client, method string, params u
 		if attempt == c.maxAttempts {
 			break
 		}
+
+		slog.Warn("codeforces request failed, retrying",
+			"method", method, "attempt", attempt, "wait", wait, "error", err)
 
 		select {
 		case <-ctx.Done():
