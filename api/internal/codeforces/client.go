@@ -22,7 +22,7 @@ type Client struct {
 	baseURL     string
 	http        *http.Client
 	maxAttempts int
-	backoff     time.Duration
+	backoff     time.Duration // wait before the first retry, then double it
 	limiter     Limiter
 }
 

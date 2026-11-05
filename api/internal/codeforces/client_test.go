@@ -87,7 +87,9 @@ func TestClientRetriesThenSuccess(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	c := NewClient(srv.URL, &fakeLimiter{})
+	limiter := &fakeLimiter{}
+
+	c := NewClient(srv.URL, limiter)
 	c.backoff = time.Millisecond
 
 	ratings, err := c.UserRating(context.Background(), "tourist")
@@ -99,6 +101,9 @@ func TestClientRetriesThenSuccess(t *testing.T) {
 	}
 	if requests.Load() != 3 {
 		t.Errorf("requests = %d, want 3", requests.Load())
+	}
+	if limiter.calls.Load() != 3 {
+		t.Errorf("limiter calls = %d, want 3", limiter.calls.Load())
 	}
 }
 
@@ -289,8 +294,6 @@ func TestClientKeepsAPIErrorDetails(t *testing.T) {
 	}
 }
 
-// writePartialBody sends the headers and the start of a JSON body, so the
-// client is past http.Client.Do and is blocked reading the body.
 func writePartialBody(w http.ResponseWriter) {
 	w.Write([]byte(`{"status":"OK","result":[`))
 	w.(http.Flusher).Flush()
