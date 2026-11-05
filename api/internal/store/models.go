@@ -5,16 +5,17 @@
 package store
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
+	"time"
+
 	pgvector_go "github.com/pgvector/pgvector-go"
 )
 
 type Attempt struct {
 	Handle           string
 	ProblemID        string
-	FirstAttemptedAt pgtype.Timestamptz
+	FirstAttemptedAt time.Time
 	Solved           bool
-	SolvedAt         pgtype.Timestamptz
+	SolvedAt         *time.Time
 	NSubmissions     int32
 }
 
@@ -23,10 +24,10 @@ type Problem struct {
 	ContestID   int32
 	Idx         string
 	Name        string
-	Rating      pgtype.Int4
+	Rating      *int32
 	Tags        []string
-	SolvedCount pgtype.Int4
-	Statement   pgtype.Text
+	SolvedCount *int32
+	Statement   *string
 	Embedding   *pgvector_go.Vector
 }
 
@@ -35,33 +36,33 @@ type RatingHistory struct {
 	ContestID int32
 	OldRating int32
 	NewRating int32
-	ChangedAt pgtype.Timestamptz
+	ChangedAt time.Time
 }
 
 type Submission struct {
 	ID        int64
 	Handle    string
 	ProblemID string
-	Verdict   pgtype.Text
+	Verdict   *string
 	Language  string
-	CreatedAt pgtype.Timestamptz
+	CreatedAt time.Time
 }
 
 type SyncRun struct {
 	ID              int64
 	Handle          string
 	Status          string
-	StartedAt       pgtype.Timestamptz
-	CompletedAt     pgtype.Timestamptz
+	StartedAt       time.Time
+	CompletedAt     *time.Time
 	NNewSubmissions int32
-	ErrorCode       pgtype.Text
-	Error           pgtype.Text
+	ErrorCode       *string
+	Error           *string
 }
 
 type User struct {
 	Handle        string
 	DisplayHandle string
-	Rating        pgtype.Int4
-	MaxRating     pgtype.Int4
-	LastSyncedAt  pgtype.Timestamptz
+	Rating        *int32
+	MaxRating     *int32
+	LastSyncedAt  *time.Time
 }

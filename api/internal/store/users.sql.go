@@ -7,8 +7,6 @@ package store
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const upsertUser = `-- name: UpsertUser :one
@@ -24,8 +22,8 @@ RETURNING handle, display_handle, rating, max_rating, last_synced_at
 type UpsertUserParams struct {
 	Handle        string
 	DisplayHandle string
-	Rating        pgtype.Int4
-	MaxRating     pgtype.Int4
+	Rating        *int32
+	MaxRating     *int32
 }
 
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) (User, error) {
