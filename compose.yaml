@@ -5,13 +5,13 @@ services:
       POSTGRES_USER: coach
       POSTGRES_PASSWORD: coach
       POSTGRES_DB: coach
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U coach"]
       interval: 5s
   redis:
     image: redis:7
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
 volumes:
   pgdata:
