@@ -55,7 +55,8 @@ func main() {
 	slog.Info("database connected")
 
 	rdb := redis.NewClient(&redis.Options{
-		Addr: redisAddr,
+		Addr:                  redisAddr,
+		ContextTimeoutEnabled: true,
 	})
 	defer rdb.Close()
 
