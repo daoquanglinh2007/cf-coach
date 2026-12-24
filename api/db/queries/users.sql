@@ -6,3 +6,7 @@ ON CONFLICT (handle) DO UPDATE SET
   rating = EXCLUDED.rating,
   max_rating = EXCLUDED.max_rating
 RETURNING *;
+
+-- name: MarkUserSynced :exec
+UPDATE users SET last_synced_at = now()
+WHERE handle = $1;
