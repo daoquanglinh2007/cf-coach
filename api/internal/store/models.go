@@ -57,6 +57,7 @@ type SyncRun struct {
 	NNewSubmissions int32
 	ErrorCode       *string
 	Error           *string
+	Rejected        []byte
 }
 
 type User struct {

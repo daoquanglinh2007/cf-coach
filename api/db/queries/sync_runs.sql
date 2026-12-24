@@ -9,5 +9,6 @@ UPDATE sync_runs SET
   n_new_submissions = $3,
   error_code = $4,
   error = $5,
+  rejected = $6,
   completed_at = now()
 WHERE id = $1;

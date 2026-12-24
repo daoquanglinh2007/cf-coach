@@ -28,6 +28,7 @@ UPDATE sync_runs SET
   n_new_submissions = $3,
   error_code = $4,
   error = $5,
+  rejected = $6,
   completed_at = now()
 WHERE id = $1
 `
@@ -38,6 +39,7 @@ type FinishSyncRunParams struct {
 	NNewSubmissions int32
 	ErrorCode       *string
 	Error           *string
+	Rejected        []byte
 }
 
 func (q *Queries) FinishSyncRun(ctx context.Context, arg FinishSyncRunParams) error {
@@ -47,6 +49,7 @@ func (q *Queries) FinishSyncRun(ctx context.Context, arg FinishSyncRunParams) er
 		arg.NNewSubmissions,
 		arg.ErrorCode,
 		arg.Error,
+		arg.Rejected,
 	)
 	return err
 }
