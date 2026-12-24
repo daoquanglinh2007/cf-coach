@@ -6,10 +6,17 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+
+	"github.com/daoquanglinh2007/cf-coach/api/internal/codeforces"
+	"github.com/daoquanglinh2007/cf-coach/api/internal/ingest"
+	"github.com/daoquanglinh2007/cf-coach/api/internal/store"
 
 	"github.com/daoquanglinh2007/cf-coach/api/internal/tasks"
 	"github.com/daoquanglinh2007/cf-coach/api/internal/worker"
 	"github.com/hibiken/asynq"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
 
 func mustEnv(key string) string {
@@ -28,19 +35,55 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
+	dbURL := mustEnv("DATABASE_URL")
 	redisAddr := mustEnv("REDIS_ADDR")
 	redisOpt := asynq.RedisClientOpt{Addr: redisAddr}
+
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(context.Background(), dbURL)
+	if err != nil {
+		slog.Error("failed to create database pool", "error", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	if err = pool.Ping(pingCtx); err != nil {
+		slog.Error("failed to ping database", "error", err)
+		pool.Close()
+		os.Exit(1)
+	}
+	slog.Info("database connected")
+
+	rdb := redis.NewClient(&redis.Options{
+		Addr:                  redisAddr,
+		ContextTimeoutEnabled: true,
+	})
+	defer rdb.Close()
+
+	if err = rdb.Ping(pingCtx).Err(); err != nil {
+		slog.Error("failed to ping redis", "error", err)
+		rdb.Close()
+		pool.Close()
+		os.Exit(1)
+	}
+	slog.Info("redis connected")
+
+	limiter := codeforces.NewRedisLimiter(rdb)
+	cf := codeforces.NewClient("https://codeforces.com/api", limiter)
+	in := ingest.New(pool, cf)
+	h := worker.NewHandlers(store.New(pool), in)
 
 	srv := asynq.NewServer(redisOpt, asynq.Config{Concurrency: 2})
 
 	mux := asynq.NewServeMux()
-	h := &worker.Handlers{}
 	mux.HandleFunc(tasks.TypeSyncUser, h.HandleSyncUser)
 	mux.HandleFunc(tasks.TypeRefreshProblems, h.HandleRefreshProblems)
 
 	scheduler := asynq.NewScheduler(redisOpt, &asynq.SchedulerOpts{})
 
-	_, err := scheduler.Register("@daily", tasks.NewRefreshProblemsTask())
+	_, err = scheduler.Register("@daily", tasks.NewRefreshProblemsTask())
 	if err != nil {
 		slog.Error("failed to register refresh_problems task", "error", err)
 		os.Exit(1)
