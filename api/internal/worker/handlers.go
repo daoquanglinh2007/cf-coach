@@ -39,18 +39,19 @@ func (h *Handlers) HandleSyncUser(ctx context.Context, t *asynq.Task) error {
 		return err
 	}
 
-	n, err := h.in.SyncUser(ctx, payload.Handle)
+	res, err := h.in.SyncUser(ctx, payload.Handle)
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	rej := []byte("{}")
 	defer cancel()
 	if err != nil {
 		code, retry := ingest.ErrorCode(err)
 		msg := err.Error()
 		ferr := h.q.FinishSyncRun(fctx, store.FinishSyncRunParams{
-			ID:              runID,
-			Status:          "FAILED",
-			NNewSubmissions: 0,
-			ErrorCode:       &code,
-			Error:           &msg,
+			ID:        runID,
+			Status:    "FAILED",
+			ErrorCode: &code,
+			Error:     &msg,
+			Rejected:  rej,
 		})
 		if ferr != nil {
 			slog.Error("finish sync run", "run_id", runID, "err", ferr)
@@ -63,17 +64,26 @@ func (h *Handlers) HandleSyncUser(ctx context.Context, t *asynq.Task) error {
 		}
 	}
 
+	rej, err = json.Marshal(res.Rejected)
+	if err != nil {
+		return fmt.Errorf("marshal rejected: %w", err)
+	}
+	if len(res.Rejected) > 0 {
+		slog.Warn("sync_user rejected rows", "handle", payload.Handle, "rejected", res.Rejected)
+	}
+
 	err = h.q.FinishSyncRun(fctx, store.FinishSyncRunParams{
 		ID:              runID,
 		Status:          "COMPLETED",
-		NNewSubmissions: int32(n),
+		NNewSubmissions: int32(res.NewSubmissions),
 		ErrorCode:       nil,
 		Error:           nil,
+		Rejected:        rej,
 	})
 	if err != nil {
 		return err
 	}
-	slog.Info("sync_user completed", "handle", payload.Handle, "new_submissions", n)
+	slog.Info("sync_user completed", "handle", payload.Handle, "new_submissions", res.NewSubmissions)
 	return nil
 }
 
