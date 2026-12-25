@@ -27,7 +27,7 @@ func NewSyncUserTask(handle string) (*asynq.Task, error) {
 		return nil, err
 	}
 
-	result := asynq.NewTask(TypeSyncUser, data, asynq.MaxRetry(3), asynq.Timeout(3*time.Minute))
+	result := asynq.NewTask(TypeSyncUser, data, asynq.MaxRetry(3), asynq.Timeout(3*time.Minute), asynq.Retention(1*time.Hour), asynq.Unique(10*time.Minute))
 	return result, nil
 }
 
