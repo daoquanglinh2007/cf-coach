@@ -360,7 +360,7 @@ func TestSyncRuns(t *testing.T) {
 		t.Errorf("completed_at = %v, want NULL", *running.CompletedAt)
 	}
 
-	err = q.FinishSyncRun(ctx, FinishSyncRunParams{ID: id, Status: "COMPLETED", NNewSubmissions: 42})
+	err = q.FinishSyncRun(ctx, FinishSyncRunParams{ID: id, Status: "COMPLETED", NNewSubmissions: 42, Rejected: []byte("{}")})
 	if err != nil {
 		t.Fatalf("finish completed run: %v", err)
 	}
@@ -388,7 +388,7 @@ func TestSyncRuns(t *testing.T) {
 
 	code := "rate_limited"
 	msg := "call limit exceeded"
-	err = q.FinishSyncRun(ctx, FinishSyncRunParams{ID: failedID, Status: "FAILED", ErrorCode: &code, Error: &msg})
+	err = q.FinishSyncRun(ctx, FinishSyncRunParams{ID: failedID, Status: "FAILED", ErrorCode: &code, Error: &msg, Rejected: []byte("{}")})
 	if err != nil {
 		t.Fatalf("finish failed run: %v", err)
 	}
