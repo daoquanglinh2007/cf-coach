@@ -197,6 +197,16 @@ func TestClientRequestURLs(t *testing.T) {
 			wantQuery: "count=50&from=1&handle=tourist",
 		},
 		{
+			name: "UserRatedList",
+			call: func(c *Client) error {
+				_, err := c.UserRatedList(context.Background(), true)
+				return err
+			},
+			result:    `[]`,
+			wantPath:  "/user.ratedList",
+			wantQuery: "activeOnly=true&includeRetired=false",
+		},
+		{
 			name: "ProblemsetProblems",
 			call: func(c *Client) error {
 				_, err := c.ProblemsetProblems(context.Background())
@@ -388,5 +398,53 @@ func TestClientStopsWhenCancelledDuringBackoff(t *testing.T) {
 	}
 	if requests.Load() != 1 {
 		t.Errorf("requests = %d, want 1", requests.Load())
+	}
+}
+
+func TestUserRatedListDecodes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Real responses carry 14 fields; the extra ones must be ignored.
+		w.Write([]byte(`{"status":"OK","result":[
+			{"handle":"Tourist","rating":3400,"maxRating":3900,"avatar":"x","rank":"legendary grandmaster"},
+			{"handle":"newbie_1","rating":-28,"maxRating":350}]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	users, err := NewClient(srv.URL, &fakeLimiter{}).UserRatedList(context.Background(), true)
+	if err != nil {
+		t.Fatalf("UserRatedList: %v", err)
+	}
+	if len(users) != 2 {
+		t.Fatalf("got %d users, want 2", len(users))
+	}
+	if users[0].Handle != "Tourist" || users[0].Rating == nil || *users[0].Rating != 3400 {
+		t.Errorf("users[0] = %+v, want Tourist with rating 3400", users[0])
+	}
+	if users[1].Rating == nil || *users[1].Rating != -28 {
+		t.Errorf("users[1] rating = %v, want -28", users[1].Rating)
+	}
+}
+
+func TestWithHTTPTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		w.Write([]byte(`{"status":"OK","result":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	base := NewClient(srv.URL, &fakeLimiter{})
+	base.maxAttempts = 1 // no retries, so the test stays fast
+
+	short := base.WithHTTPTimeout(50 * time.Millisecond)
+	if _, err := short.UserRatedList(context.Background(), true); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("short timeout: err = %v, want ErrUnavailable", err)
+	}
+
+	// The original client must keep its own timeout.
+	if base.http.Timeout != 10*time.Second {
+		t.Errorf("base timeout = %v, want 10s (WithHTTPTimeout changed it)", base.http.Timeout)
+	}
+	if _, err := base.UserRatedList(context.Background(), true); err != nil {
+		t.Errorf("base client: %v", err)
 	}
 }

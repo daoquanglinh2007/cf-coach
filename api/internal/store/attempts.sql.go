@@ -17,7 +17,7 @@ SELECT
   min(s.created_at),
   COALESCE(bool_or(s.verdict = 'OK'), false),
   min(s.created_at) FILTER (WHERE s.verdict = 'OK'),
-  count(*)
+  COUNT(*)
 FROM submissions s
 WHERE s.handle = $1
 GROUP BY s.handle, s.problem_id

@@ -151,3 +151,17 @@ func (c *Client) UserStatus(ctx context.Context, handle string, from, count int)
 func (c *Client) ProblemsetProblems(ctx context.Context) (ProblemsetResult, error) {
 	return getWithRetry[ProblemsetResult](ctx, c, "problemset.problems", url.Values{})
 }
+
+func (c *Client) UserRatedList(ctx context.Context, activeOnly bool) ([]User, error) {
+	params := url.Values{
+		"activeOnly":     {strconv.FormatBool(activeOnly)},
+		"includeRetired": {"false"},
+	}
+	return getWithRetry[[]User](ctx, c, "user.ratedList", params)
+}
+
+func (c *Client) WithHTTPTimeout(d time.Duration) *Client {
+	cp := *c
+	cp.http = &http.Client{Timeout: d}
+	return &cp
+}
