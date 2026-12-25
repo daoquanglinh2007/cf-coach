@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/daoquanglinh2007/cf-coach/api/internal/store"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/hibiken/asynq"
@@ -19,6 +20,7 @@ type Server struct {
 	handler   http.Handler
 	queue     *asynq.Client
 	inspector *asynq.Inspector
+	q         *store.Queries
 }
 
 func NewServer(pool *pgxpool.Pool, rdb *redis.Client, logger *slog.Logger, queue *asynq.Client, inspector *asynq.Inspector) *Server {
@@ -28,6 +30,7 @@ func NewServer(pool *pgxpool.Pool, rdb *redis.Client, logger *slog.Logger, queue
 		logger:    logger,
 		queue:     queue,
 		inspector: inspector,
+		q:         store.New(pool),
 	}
 }
 
@@ -41,6 +44,7 @@ func (s *Server) Routes() http.Handler {
 	r.Get("/api/healthz", s.handleHealth)
 	r.Get("/api/jobs/{id}", s.handleGetJob)
 	r.Post("/api/users/{handle}/sync", s.handleSync)
+	r.Get("/api/users/{handle}/profile", s.handleProfile)
 
 	return r
 }
