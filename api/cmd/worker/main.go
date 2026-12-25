@@ -75,7 +75,11 @@ func main() {
 	in := ingest.New(pool, cf)
 	h := worker.NewHandlers(store.New(pool), in)
 
-	srv := asynq.NewServer(redisOpt, asynq.Config{Concurrency: 2})
+	srv := asynq.NewServer(redisOpt, asynq.Config{
+		Concurrency:    2,
+		Queues:         map[string]int{tasks.QueueDefault: 10, tasks.QueueLow: 1},
+		StrictPriority: true,
+	})
 
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(tasks.TypeSyncUser, h.HandleSyncUser)

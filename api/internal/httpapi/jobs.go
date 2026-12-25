@@ -5,11 +5,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/daoquanglinh2007/cf-coach/api/internal/tasks"
 	"github.com/go-chi/chi/v5"
 	"github.com/hibiken/asynq"
 )
-
-const QueueDefault = "default"
 
 type JobResponse struct {
 	ID          string     `json:"id"`
@@ -23,7 +22,7 @@ type JobResponse struct {
 
 func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	info, err := s.inspector.GetTaskInfo(QueueDefault, id)
+	info, err := s.inspector.GetTaskInfo(tasks.QueueDefault, id)
 	if errors.Is(err, asynq.ErrTaskNotFound) {
 		writeError(w, http.StatusNotFound, "job not found")
 		return

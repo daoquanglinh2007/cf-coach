@@ -11,6 +11,8 @@ import (
 const (
 	TypeSyncUser        = "sync_user"
 	TypeRefreshProblems = "refresh_problems"
+	QueueDefault        = "default"
+	QueueLow            = "low"
 )
 
 type SyncUserPayload struct {
