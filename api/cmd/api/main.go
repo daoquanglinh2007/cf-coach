@@ -12,6 +12,7 @@ import (
 	"net/http"
 
 	"github.com/daoquanglinh2007/cf-coach/api/internal/httpapi"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -68,7 +69,10 @@ func main() {
 	}
 	slog.Info("redis connected")
 
-	api := httpapi.NewServer(pool, rdb, logger)
+	queue := asynq.NewClientFromRedisClient(rdb)
+	inspector := asynq.NewInspectorFromRedisClient(rdb)
+
+	api := httpapi.NewServer(pool, rdb, logger, queue, inspector)
 	slog.Info("starting server", "port", apiPort)
 	handler := api.Routes()
 
