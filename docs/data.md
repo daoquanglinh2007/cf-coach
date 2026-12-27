@@ -2,11 +2,25 @@
 
 This file records what is in the database and how it got there, so Phase 2 can
 trust (and question) the numbers. Numbers below are from **2026-12-26**, after
-the T1.11 collection run.
+the T1.11 collection run. The exploration numbers (T2.1) are from
+**2026-12-28**, on the same data.
 
 ## Summary
 
-*(T2.1 fills this in: describe the data in three sentences.)*
+Each row of `attempts` is one (user, problem) pair where the user submitted at
+least once, with a `solved` label and the time of the first submission:
+1,043,443 rows from 1,973 users on 11,612 problems, from 2010 to December 2026,
+but 72% of them are from 2024–2026. The users were sampled by rating band
+(about 250 per band), so the data does not represent Codeforces as a whole,
+strong users try many more problems than weak ones (the top 10% of users have
+43% of the rows), and 95.1% of attempts are solved. The `solved` label is very
+high and changes slowly with difficulty (0.95 at a rating gap of 0, while Elo
+and the first-submission rate are both about 0.5), because people choose
+problems they can solve and resubmit until they pass, so the label must be
+chosen carefully, and user ratings must be taken from the time of the attempt
+(using today's rating is a leak).
+
+Exploration notebook: [`ml/notebooks/01_explore.ipynb`](../ml/notebooks/01_explore.ipynb).
 
 ## How the sample was made (T1.11)
 
@@ -149,16 +163,102 @@ This is the baseline every Phase 2 model is judged against: always predicting
 "solved" already gets 95% accuracy, so use log loss / AUC / calibration, not
 accuracy.
 
+Other possible labels (not decided yet, see T2.2):
+
+| label | share of attempts |
+|---|---|
+| `solved` (an OK at any time before the sync) | 0.951 |
+| solved within 7 days of the first submission | 0.938 |
+| solved within 1 day | 0.929 |
+| solved on the first submission | 0.583 |
+
+## Exploration (T2.1)
+
+Loaded with `ml/src/cfcoach_ml/db.py` (one function per table). The plots and
+all numbers below are in the notebook.
+
+### Solve rate vs. rating gap
+
+The gap is the problem rating minus the user's rating **at the time of the
+attempt** (the `new_rating` of the user's last rated contest before the first
+submission, found with `pd.merge_asof`). 968,962 attempts have both ratings;
+74,480 are left out (3.27% are on unrated problems, 3.93% happen before the
+user's first rated contest).
+
+| gap | `solved` | solved on first submission | Elo | attempts |
+|---|---|---|---|---|
+| ≤ −1000 | 0.991 | 0.818 | 0.997 | 132,741 |
+| −500 | 0.979 | 0.671 | 0.947 | 47,472 |
+| 0 | 0.949 | 0.506 | 0.500 | 73,025 |
+| +500 | 0.886 | 0.381 | 0.053 | 26,877 |
+| ≥ +1000 | 0.848 | 0.328 | 0.003 | 19,087 |
+
+- The `solved` curve is almost flat and never falls below 0.84. The
+  first-submission curve is much closer to Elo (0.506 at gap 0).
+- Most attempts are on problems below the user's level: 62.7% have a gap below
+  0, the median gap is −182, and only 16.8% are more than 300 above.
+- With today's rating (`users.rating`) instead, the median gap is −448 and the
+  solve rate is lower in every bin. Users are usually stronger now than when
+  they tried the problem, so today's rating must not be used as a feature.
+- Only 15.6% of attempts are in the Elo range 0.4–0.7.
+
+### Attempts per user
+
+- From 1 to 11,310 per user; median 252 (p10 26, p90 1,344, p99 3,613).
+- The top 100 users (5%) have 28.6% of all attempts; the top 10% have 43.3%.
+- Stronger users try many more problems: the median is 30 at <1000, 519 at
+  2000 and 2,353 at 3000+.
+
+| band | share of users | share of attempts |
+|---|---|---|
+| <1000 | 12.4% | 2.0% |
+| 2000 | 12.7% | 18.8% |
+| 2200+ | 11.3% | 27.5% |
+
+### Tags
+
+- 38 tags, 2.87 per problem on average; 183 problems have no tags.
+- Most common in the problem set: greedy (3,658), math (3,581), implementation
+  (3,097), dp (2,591), constructive algorithms (2,177).
+- In practice, tags of easier problems move up (number theory 13th → 10th,
+  strings 15th → 12th, games 23rd → 18th) and tags of harder problems move down
+  (dp 4th → 5th, trees 12th → 16th).
+- Lowest solve rates: *special (0.83), meet-in-the-middle (0.90), interactive
+  (0.91), fft (0.92). Tags on harder problems have lower solve rates
+  (correlation −0.35 with the median problem rating).
+
 ## Known issues
 
 - **Submissions still being judged are frozen.** A submission stored with
   verdict `TESTING` (or NULL) is never updated: the next sync stops at the
   newest stored ID and `InsertSubmissions` uses `ON CONFLICT (id) DO NOTHING`.
   Its attempt stays unsolved. 1 row affected (submission 403631604).
+  `db.load_attempts()` leaves out every attempt with such a submission, so the
+  training data has 1,043,442 attempts.
   Check with:
   ```sql
   SELECT count(*) FROM submissions
   WHERE verdict IS NULL OR verdict IN ('TESTING', 'SUBMITTED');
   ```
 - **Snapshot, not live.** `users.rating` and `problems.solved_count` are as of
-  sync time.
+  sync time. Both include information from after most attempts, so neither may
+  be a model feature. `db.py` does not load `solved_count`.
+- **New accounts look weaker than they are.** Every user's first contest has
+  `old_rating = 0`, and since 2020 the displayed rating of a new account starts
+  low and grows over the first 6 contests (median `new_rating` after contests
+  1–7: 421, 721, 947, 1079, 1170, 1211, 1229). 9.1% of attempts happen before
+  the user's 6th contest, and 721 of the 1,973 users had their first contest in
+  2026. For these attempts the gap is too big, and their solve rate at a
+  positive gap is higher than for other users (0.917 vs. 0.880 at +500). A
+  "contests so far" feature is planned for T2.3.
+- **`solved` has no time limit.** 2.4% of solved attempts were solved more than
+  a day after the first submission, and 2.6% of attempts were solved only after
+  the user played another rated contest. Old attempts have had more time to be
+  solved than new ones. See the label table above.
+- **`*special` is not a topic.** It marks unusual rounds (for example, April
+  Fools) and has the lowest solve rate of all tags. Treat it as a flag, not as
+  a topic, in T2.3.
+- **Gym and missing problems are not in the data.** The 416,796
+  `unknown_problem` rows (see above) never became attempts. The share is higher
+  for stronger users (3% of submissions at <1000, 18–28% from 1800 up), so
+  strong users' practice is under-counted more.
