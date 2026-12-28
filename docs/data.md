@@ -172,6 +172,35 @@ Other possible labels (not decided yet, see T2.2):
 | solved within 1 day | 0.929 |
 | solved on the first submission | 0.583 |
 
+## Label and split (T2.2)
+
+**Label.** `y = 1` if the user solved the problem within 7 days of their first
+submission (`solved_at - first_attempted_at <= 7 days`), otherwise 0. The rate
+is 0.938. We did not use `solved` (an OK at any time) because its label is
+never final: an old attempt can still become solved, so no split by time can
+be fully honest. Code: `ml/src/cfcoach_ml/labels.py`.
+
+**Split.** By the date of `first_attempted_at`, never at random. The dates are
+fixed in `ml/src/cfcoach_ml/split.py` (found from the 80% and 90% quantiles on
+2026-12-28) so that every model is tested on the same rows.
+
+| part | first_attempted_at (UTC) | rows | share | y rate | users |
+|---|---|---|---|---|---|
+| train | before 2026-06-15 | 827,453 | 81.1% | 0.933 | 1,604 |
+| val | 2026-06-22 to 2026-09-30 | 98,466 | 9.6% | 0.955 | 1,541 |
+| test | 2026-10-07 to 2026-12-18 07:00 | 94,989 | 9.3% | 0.955 | 1,911 |
+
+- 22,534 rows (2.2%) are not in any part. Their 7-day label window crosses into
+  the next part, or ends after the earliest last sync (2026-12-25 07:00 UTC),
+  so their label would use future data or is not known yet. They are still
+  used as history for features.
+- The label rate is higher in val and test than in train, so a model fitted
+  on train will be a little too pessimistic. Calibration (T2.6) is fitted on
+  val.
+- 55% of test rows are on problems with no row in train (new contests), and
+  19% come from users with no row in train. The model must work from the
+  problem's rating and tags, not from its ID.
+
 ## Exploration (T2.1)
 
 Loaded with `ml/src/cfcoach_ml/db.py` (one function per table). The plots and
