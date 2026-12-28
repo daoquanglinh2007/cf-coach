@@ -2,7 +2,7 @@
 
 This file records what is in the database and how it got there, so Phase 2 can
 trust (and question) the numbers. Numbers below are from **2026-12-26**, after
-the T1.11 collection run. The exploration numbers (T2.1) are from
+the T1.11 collection run. The numbers from T2.1 to T2.3 are from
 **2026-12-28**, on the same data.
 
 ## Summary
@@ -163,7 +163,7 @@ This is the baseline every Phase 2 model is judged against: always predicting
 "solved" already gets 95% accuracy, so use log loss / AUC / calibration, not
 accuracy.
 
-Other possible labels (not decided yet, see T2.2):
+Other possible labels (we chose "solved within 7 days" in T2.2, see below):
 
 | label | share of attempts |
 |---|---|
@@ -200,6 +200,39 @@ fixed in `ml/src/cfcoach_ml/split.py` (found from the 80% and 90% quantiles on
 - 55% of test rows are on problems with no row in train (new contests), and
   19% come from users with no row in train. The model must work from the
   problem's rating and tags, not from its ID.
+
+## Features (T2.3)
+
+`ml/src/cfcoach_ml/features.py` adds 9 columns to each attempt. Each column
+uses only events **before** the attempt's `first_attempted_at`: earlier
+attempts, solves with `solved_at` before it, and rating changes before it. An
+event at exactly the same time does not count.
+
+| feature | meaning | missing | val AUC alone |
+|---|---|---|---|
+| `user_rating` | rating after the user's last rated contest | 3.9% (no contest yet) | 0.553 |
+| `n_contests` | number of rated contests so far | — | 0.531 |
+| `problem_rating` | the problem's rating | 3.3% (no rating) | 0.627 |
+| `gap` | `problem_rating - user_rating` | 7.1% | 0.693 |
+| `days_since_solve` | days since the user's last solve | 0.2% | 0.551 |
+| `special` | the problem has the `*special` tag | — | 0.504 |
+| `tag_n` | mean number of the user's attempts in the problem's tags | — | 0.584 |
+| `tag_rate` | mean smoothed solve rate in the problem's tags, `(solves + 1) / (attempts + 2)` | — | 0.671 |
+| `tag_rate_min` | the same rate, in the user's weakest tag of the problem | — | 0.670 |
+
+- Features are computed on all attempts, then split, so val and test rows keep
+  the history from earlier parts (and from the gap rows).
+- A pytest cuts the data at two times (later attempts deleted, later solves
+  and contests hidden) and checks that no feature changes. The two times are
+  chosen so that something happens at exactly that time: a first-try solve,
+  and a rating change in the same second as an attempt.
+- Not used, because they contain the future: `users.rating` (today's rating),
+  `problems.solved_count` (today's count), `attempts.n_submissions` (it counts
+  later submissions too), and `attempts.solved` without its time.
+- Known problem: Codeforces gives `problem_rating` after the contest, so
+  attempts made during the contest see a rating that did not exist yet. We
+  keep it because the coach only recommends problems that already have a
+  rating.
 
 ## Exploration (T2.1)
 
@@ -278,15 +311,16 @@ user's first rated contest).
   1–7: 421, 721, 947, 1079, 1170, 1211, 1229). 9.1% of attempts happen before
   the user's 6th contest, and 721 of the 1,973 users had their first contest in
   2026. For these attempts the gap is too big, and their solve rate at a
-  positive gap is higher than for other users (0.917 vs. 0.880 at +500). A
-  "contests so far" feature is planned for T2.3.
+  positive gap is higher than for other users (0.917 vs. 0.880 at +500). T2.3
+  adds the number of contests so far as a feature (`n_contests`), so the model
+  can learn this.
 - **`solved` has no time limit.** 2.4% of solved attempts were solved more than
   a day after the first submission, and 2.6% of attempts were solved only after
   the user played another rated contest. Old attempts have had more time to be
   solved than new ones. See the label table above.
 - **`*special` is not a topic.** It marks unusual rounds (for example, April
-  Fools) and has the lowest solve rate of all tags. Treat it as a flag, not as
-  a topic, in T2.3.
+  Fools) and has the lowest solve rate of all tags. In T2.3 it is a flag
+  (`special`) and is not used in the tag features.
 - **Gym and missing problems are not in the data.** The 416,796
   `unknown_problem` rows (see above) never became attempts. The share is higher
   for stronger users (3% of submissions at <1000, 18–28% from 1800 up), so
