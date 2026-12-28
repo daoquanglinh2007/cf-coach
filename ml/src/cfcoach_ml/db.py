@@ -3,6 +3,7 @@ import os
 import pandas as pd
 import psycopg
 
+
 def connect() -> psycopg.Connection:
     url = os.environ.get("DATABASE_URL")
     if not url:
@@ -11,6 +12,7 @@ def connect() -> psycopg.Connection:
             "from ml/ (or through make, which loads .env)"
         )
     return psycopg.connect(url)
+
 
 def _query(sql: str, time_cols: tuple[str, ...] = ()) -> pd.DataFrame:
     """Run a SELECT and return a DataFrame, with time_cols converted to UTC."""
