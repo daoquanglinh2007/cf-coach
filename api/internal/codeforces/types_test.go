@@ -81,14 +81,6 @@ func TestDecodeSubmissions(t *testing.T) {
 	if *first.Verdict != "WRONG_ANSWER" {
 		t.Errorf("Verdict = %q, want %q", *first.Verdict, "WRONG_ANSWER")
 	}
-
-	if first.Author.Members == nil || len(first.Author.Members) == 0 {
-		t.Fatalf("Author.Members is nil or empty")
-	}
-
-	if first.Author.Members[0].Handle != "daoquanglinh2k7" {
-		t.Errorf("Handle = %q, want %q", first.Author.Members[0].Handle, "daoquanglinh2k7")
-	}
 }
 
 func TestDecodeProblemset(t *testing.T) {

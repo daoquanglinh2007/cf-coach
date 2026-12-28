@@ -17,7 +17,6 @@ type Server struct {
 	pool      *pgxpool.Pool
 	rdb       *redis.Client
 	logger    *slog.Logger
-	handler   http.Handler
 	queue     *asynq.Client
 	inspector *asynq.Inspector
 	q         *store.Queries

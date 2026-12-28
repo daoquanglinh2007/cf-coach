@@ -19,18 +19,13 @@ type SyncUserPayload struct {
 	Handle string `json:"handle"`
 }
 
-func NewSyncUserTask(handle string) (*asynq.Task, error) {
+func NewSyncUserTask(handle string) *asynq.Task {
 	handle = strings.ToLower(handle)
 	payload := SyncUserPayload{Handle: handle}
 
-	data, err := json.Marshal(payload)
+	data, _ := json.Marshal(payload) // can't fail: the payload is one string field
 
-	if err != nil {
-		return nil, err
-	}
-
-	result := asynq.NewTask(TypeSyncUser, data, asynq.MaxRetry(3), asynq.Timeout(3*time.Minute), asynq.Retention(1*time.Hour), asynq.Unique(10*time.Minute))
-	return result, nil
+	return asynq.NewTask(TypeSyncUser, data, asynq.MaxRetry(3), asynq.Timeout(3*time.Minute), asynq.Retention(1*time.Hour), asynq.Unique(10*time.Minute))
 }
 
 func NewRefreshProblemsTask() *asynq.Task {

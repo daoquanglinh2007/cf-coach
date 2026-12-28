@@ -2,7 +2,7 @@ package codeforces
 
 import (
 	"errors"
-	"strconv"
+	"fmt"
 )
 
 var (
@@ -18,6 +18,5 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	// return a message containing both fields
-	return "codeforces: API error: status code " + strconv.Itoa(e.StatusCode) + ", comment: " + e.Comment
+	return fmt.Sprintf("codeforces: API error: status code %d, comment: %s", e.StatusCode, e.Comment)
 }

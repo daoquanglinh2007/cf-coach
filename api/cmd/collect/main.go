@@ -106,12 +106,7 @@ func printPlan(w io.Writer, chosen map[int][]string, available map[int]int) {
 
 func enqueueAll(ctx context.Context, client *asynq.Client, handles []string) (enqueued, skipped int, err error) {
 	for i, h := range handles {
-		task, err := tasks.NewSyncUserTask(h)
-		if err != nil {
-			return enqueued, skipped, fmt.Errorf("build task for %s: %w", h, err)
-		}
-
-		_, err = client.EnqueueContext(ctx, task,
+		_, err := client.EnqueueContext(ctx, tasks.NewSyncUserTask(h),
 			asynq.Queue(tasks.QueueLow),
 			asynq.TaskID("collect:"+h),
 		)

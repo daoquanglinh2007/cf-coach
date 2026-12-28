@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -32,6 +32,13 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
+	if err := run(ctx, logger); err != nil {
+		slog.Error("api failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, logger *slog.Logger) error {
 	dbURL := mustEnv("DATABASE_URL")
 	redisAddr := mustEnv("REDIS_ADDR")
 	apiPort := mustEnv("API_PORT")
@@ -43,15 +50,12 @@ func main() {
 
 	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
-		slog.Error("failed to create database pool", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("create database pool: %w", err)
 	}
 	defer pool.Close()
 
-	if err = pool.Ping(pingCtx); err != nil {
-		slog.Error("failed to ping database", "error", err)
-		pool.Close()
-		os.Exit(1)
+	if err := pool.Ping(pingCtx); err != nil {
+		return fmt.Errorf("ping database: %w", err)
 	}
 	slog.Info("database connected")
 
@@ -61,11 +65,8 @@ func main() {
 	})
 	defer rdb.Close()
 
-	if err = rdb.Ping(pingCtx).Err(); err != nil {
-		slog.Error("failed to ping redis", "error", err)
-		rdb.Close()
-		pool.Close()
-		os.Exit(1)
+	if err := rdb.Ping(pingCtx).Err(); err != nil {
+		return fmt.Errorf("ping redis: %w", err)
 	}
 	slog.Info("redis connected")
 
@@ -74,11 +75,10 @@ func main() {
 
 	api := httpapi.NewServer(pool, rdb, logger, queue, inspector)
 	slog.Info("starting server", "port", apiPort)
-	handler := api.Routes()
 
 	srv := &http.Server{
 		Addr:              ":" + apiPort,
-		Handler:           handler,
+		Handler:           api.Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      35 * time.Second,
@@ -92,25 +92,20 @@ func main() {
 	}()
 
 	select {
+	case err := <-serverErr:
+		// the server failed on its own first
+		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 		// Ctrl+C arrived first
-		slog.Info("shutting down server")
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer shutdownCancel()
-
-		if err := srv.Shutdown(shutdownCtx); err != nil {
-			slog.Error("server shutdown failed", "error", err)
-		} else {
-			slog.Info("server stopped")
-		}
-
-	case err = <-serverErr:
-		// the server failed on its own first
-		if !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("server failed", "error", err)
-		}
-		rdb.Close()
-		pool.Close()
-		os.Exit(1)
 	}
+
+	slog.Info("shutting down server")
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	slog.Info("server stopped")
+	return nil
 }

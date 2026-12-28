@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"time"
 )
@@ -35,13 +34,9 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		response.Checks["redis"] = err.Error()
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-
 	statusCode := http.StatusOK
 	if response.Status != "ok" {
 		statusCode = http.StatusServiceUnavailable
 	}
-	w.WriteHeader(statusCode)
-
-	json.NewEncoder(w).Encode(response)
+	writeJSON(w, statusCode, response)
 }

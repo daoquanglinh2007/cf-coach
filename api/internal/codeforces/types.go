@@ -38,16 +38,8 @@ type Submission struct {
 	ID                  int64   `json:"id"`
 	CreationTimeSeconds int64   `json:"creationTimeSeconds"`
 	Problem             Problem `json:"problem"`
-	Author              Party   `json:"author"`
 	ProgrammingLanguage string  `json:"programmingLanguage"`
 	Verdict             *string `json:"verdict"`
-}
-
-type Party struct {
-	Members []struct {
-		Handle string `json:"handle"`
-	} `json:"members"`
-	ParticipantType string `json:"participantType"`
 }
 
 type ProblemsetResult struct {

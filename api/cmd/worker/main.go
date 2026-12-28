@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -35,24 +36,27 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
+	if err := run(ctx); err != nil {
+		slog.Error("worker failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context) error {
 	dbURL := mustEnv("DATABASE_URL")
 	redisAddr := mustEnv("REDIS_ADDR")
-	redisOpt := asynq.RedisClientOpt{Addr: redisAddr}
 
 	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
-		slog.Error("failed to create database pool", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("create database pool: %w", err)
 	}
 	defer pool.Close()
 
-	if err = pool.Ping(pingCtx); err != nil {
-		slog.Error("failed to ping database", "error", err)
-		pool.Close()
-		os.Exit(1)
+	if err := pool.Ping(pingCtx); err != nil {
+		return fmt.Errorf("ping database: %w", err)
 	}
 	slog.Info("database connected")
 
@@ -62,11 +66,8 @@ func main() {
 	})
 	defer rdb.Close()
 
-	if err = rdb.Ping(pingCtx).Err(); err != nil {
-		slog.Error("failed to ping redis", "error", err)
-		rdb.Close()
-		pool.Close()
-		os.Exit(1)
+	if err := rdb.Ping(pingCtx).Err(); err != nil {
+		return fmt.Errorf("ping redis: %w", err)
 	}
 	slog.Info("redis connected")
 
@@ -75,7 +76,7 @@ func main() {
 	in := ingest.New(pool, cf)
 	h := worker.NewHandlers(store.New(pool), in)
 
-	srv := asynq.NewServer(redisOpt, asynq.Config{
+	srv := asynq.NewServerFromRedisClient(rdb, asynq.Config{
 		Concurrency:    2,
 		Queues:         map[string]int{tasks.QueueDefault: 10, tasks.QueueLow: 1},
 		StrictPriority: true,
@@ -85,33 +86,26 @@ func main() {
 	mux.HandleFunc(tasks.TypeSyncUser, h.HandleSyncUser)
 	mux.HandleFunc(tasks.TypeRefreshProblems, h.HandleRefreshProblems)
 
-	scheduler := asynq.NewScheduler(redisOpt, &asynq.SchedulerOpts{})
+	// Own connection: the scheduler logs an error at shutdown if it shares rdb.
+	scheduler := asynq.NewScheduler(asynq.RedisClientOpt{Addr: redisAddr}, &asynq.SchedulerOpts{})
 
-	_, err = scheduler.Register("@daily", tasks.NewRefreshProblemsTask())
-	if err != nil {
-		slog.Error("failed to register refresh_problems task", "error", err)
-		os.Exit(1)
-	}
-
-	if err = srv.Ping(); err != nil {
-		slog.Error("redis not reachable", "error", err)
-		os.Exit(1)
+	if _, err := scheduler.Register("@daily", tasks.NewRefreshProblemsTask()); err != nil {
+		return fmt.Errorf("register refresh_problems task: %w", err)
 	}
 
-	if err = srv.Start(mux); err != nil {
-		slog.Error("failed to start server", "error", err)
-		os.Exit(1)
+	if err := srv.Start(mux); err != nil {
+		return fmt.Errorf("start server: %w", err)
 	}
-	if err = scheduler.Start(); err != nil {
-		slog.Error("failed to start scheduler", "error", err)
-		srv.Shutdown()
-		os.Exit(1)
+	defer srv.Shutdown()
+
+	if err := scheduler.Start(); err != nil {
+		return fmt.Errorf("start scheduler: %w", err)
 	}
+	defer scheduler.Shutdown()
 	slog.Info("worker started")
 
 	<-ctx.Done()
 	// Ctrl+C arrived
 	slog.Info("shutting down")
-	scheduler.Shutdown()
-	srv.Shutdown()
+	return nil
 }

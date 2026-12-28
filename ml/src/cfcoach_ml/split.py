@@ -21,7 +21,6 @@ def time_split(
     val_end: pd.Timestamp = VAL_END,
     data_end: pd.Timestamp = DATA_END,
     horizon: pd.Timedelta = HORIZON,
-    time_col: str = "first_attempted_at",
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Split by time into (train, val, test).
 
@@ -30,7 +29,7 @@ def time_split(
     """
     if not train_end < val_end < data_end:
         raise ValueError("need train_end < val_end < data_end")
-    t = df[time_col]
+    t = df["first_attempted_at"]
     train = df[t < train_end - horizon]
     val = df[(t >= train_end) & (t < val_end - horizon)]
     test = df[(t >= val_end) & (t < data_end - horizon)]

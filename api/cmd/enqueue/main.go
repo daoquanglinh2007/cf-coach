@@ -28,20 +28,14 @@ func main() {
 	defer client.Close()
 
 	var task *asynq.Task
-	var err error
 
 	switch *taskType {
 	case tasks.TypeSyncUser:
 		if *handle == "" {
 			slog.Error("handle is required for sync_user task")
 			os.Exit(2)
-		} else {
-			task, err = tasks.NewSyncUserTask(*handle)
-			if err != nil {
-				slog.Error("failed to create sync_user task", "error", err)
-				os.Exit(1)
-			}
 		}
+		task = tasks.NewSyncUserTask(*handle)
 	case tasks.TypeRefreshProblems:
 		task = tasks.NewRefreshProblemsTask()
 	default:

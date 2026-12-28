@@ -59,6 +59,14 @@ func (in *Ingester) RefreshProblems(ctx context.Context) error {
 
 func (in *Ingester) SyncUser(ctx context.Context, handle string) (SyncResult, error) {
 	handle = strings.ToLower(handle)
+	ids, err := in.q.ListProblemIDs(ctx)
+	if err != nil {
+		return SyncResult{}, fmt.Errorf("list problem ids: %w", err)
+	}
+	if len(ids) == 0 {
+		return SyncResult{}, fmt.Errorf("problems table is empty; run refresh_problems first")
+	}
+
 	users, err := in.cf.UserInfo(ctx, []string{handle})
 	if err != nil {
 		return SyncResult{}, fmt.Errorf("fetch user info: %w", err)
@@ -92,13 +100,6 @@ func (in *Ingester) SyncUser(ctx context.Context, handle string) (SyncResult, er
 		if done || len(subs) < pageSize {
 			break
 		}
-	}
-	ids, err := in.q.ListProblemIDs(ctx)
-	if err != nil {
-		return SyncResult{}, fmt.Errorf("list problem ids: %w", err)
-	}
-	if len(ids) == 0 {
-		return SyncResult{}, fmt.Errorf("problems table is empty; run refresh_problems first")
 	}
 
 	known := make(map[string]bool, len(ids))

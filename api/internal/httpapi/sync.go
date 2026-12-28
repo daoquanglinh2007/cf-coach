@@ -25,12 +25,7 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid handle")
 		return
 	}
-	task, err := tasks.NewSyncUserTask(handle)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to create sync task")
-		return
-	}
-	info, err := s.queue.EnqueueContext(r.Context(), task)
+	info, err := s.queue.EnqueueContext(r.Context(), tasks.NewSyncUserTask(handle))
 	if errors.Is(err, asynq.ErrDuplicateTask) {
 		writeError(w, http.StatusConflict, "sync already queued for this handle")
 		return

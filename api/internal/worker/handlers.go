@@ -30,7 +30,7 @@ func (h *Handlers) HandleSyncUser(ctx context.Context, t *asynq.Task) error {
 	err := json.Unmarshal(t.Payload(), &payload)
 
 	if err != nil {
-		return fmt.Errorf("decode sync_user payload: %v: %w", err, asynq.SkipRetry)
+		return fmt.Errorf("decode sync_user payload: %w: %w", err, asynq.SkipRetry)
 	}
 	slog.Info("sync_user received", "handle", payload.Handle)
 
@@ -40,8 +40,8 @@ func (h *Handlers) HandleSyncUser(ctx context.Context, t *asynq.Task) error {
 	}
 
 	res, err := h.in.SyncUser(ctx, payload.Handle)
-	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	rej := []byte("{}")
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err != nil {
 		code, retry := ingest.ErrorCode(err)
@@ -58,10 +58,9 @@ func (h *Handlers) HandleSyncUser(ctx context.Context, t *asynq.Task) error {
 		}
 		slog.Warn("sync_user failed", "handle", payload.Handle, "code", code, "err", err)
 		if !retry {
-			return fmt.Errorf("sync %s: %v: %w", payload.Handle, err, asynq.SkipRetry)
-		} else {
-			return err
+			return fmt.Errorf("sync %s: %w: %w", payload.Handle, err, asynq.SkipRetry)
 		}
+		return err
 	}
 
 	rej, err = json.Marshal(res.Rejected)

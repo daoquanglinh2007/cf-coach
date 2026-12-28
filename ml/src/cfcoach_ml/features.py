@@ -14,18 +14,27 @@ FEATURES = [
     "tag_rate_min",
 ]
 
+
 def _numbered(events: pd.DataFrame, by: list[str], time: str) -> pd.DataFrame:
     """Sort events by time and number them 1, 2, 3, ... within each `by` group."""
     events = events.sort_values(time, kind="stable")
     return events.assign(k=events.groupby(by).cumcount() + 1)
 
-def _asof(queries: pd.DataFrame, events: pd.DataFrame, by: list[str], time: str, cols: list[str]) -> pd.DataFrame:
+
+def _asof(
+    queries: pd.DataFrame,
+    events: pd.DataFrame,
+    by: list[str],
+    time: str,
+    cols: list[str],
+) -> pd.DataFrame:
     """For each query row, `cols` of the last event with the same `by` keys whose
     `time` is strictly before the query's T. NaN if there is none."""
     q = queries[by + [T]].reset_index(names="_row").sort_values(T, kind="stable")
     ev = events[by + [time] + cols].sort_values(time, kind="stable")
     m = pd.merge_asof(q, ev, left_on=T, right_on=time, by=by, allow_exact_matches=False)
     return m.set_index("_row")[cols].reindex(queries.index)
+
 
 def build_features(
     attempts: pd.DataFrame, problems: pd.DataFrame, rating_history: pd.DataFrame
@@ -34,7 +43,7 @@ def build_features(
     uses only events strictly before the row's first_attempted_at."""
 
     temp_problems = problems.set_index("id")[["rating", "tags"]]
-    temp_problems = temp_problems.rename(columns={"id": "problem_id", "rating": "problem_rating"})
+    temp_problems = temp_problems.rename(columns={"rating": "problem_rating"})
     df = attempts.join(temp_problems, on="problem_id")
 
     contests = _numbered(rating_history, ["handle"], "changed_at")
