@@ -73,3 +73,32 @@ All numbers are on the **val** part of the T2.2 split (2026-06-22 to
   loss gets worse after epoch 1 (the model has about 214,000 parameters instead
   of about 7,000). Also, 47% of val rows have a problem that is not in train.
 - These were scratch experiments; their code is not in the repo.
+
+## Calibration (T2.6)
+
+![val calibration](calibration.png)
+
+| | val AUC | val log loss | ECE (10 bins) |
+|---|---|---|---|
+| MLP | 0.7983 | 0.1554 | 0.0024 |
+| MLP with temperature T = 0.9853 | 0.7983 | 0.1554 | 0.0019 |
+
+- 10 equal-count bins of val rows by predicted p (about 9,850 rows each).
+  Equal-width bins would put 88% of the rows in the 0.9–1.0 bin, because
+  95.5% of val attempts are solved.
+- ECE = the mean |mean p − real rate| over the bins, weighted by rows. We call
+  it poor above 0.01 (the coach shows whole percentages). The MLP is already
+  well calibrated: 0.0024.
+- The biggest gap is the hardest 10% of attempts: predicted 0.799, real 0.812.
+- The ECE is mostly made of the rows above 0.9. Below that there are few rows
+  and bigger gaps: predicted 0.5–0.6 → mean 0.556, real 0.491 (340 rows);
+  0.7–0.8 → mean 0.758, real 0.796 (1,884 rows). One temperature can't fix
+  this. Look again (for example with isotonic regression) when there is more
+  data.
+- Temperature scaling (`sigmoid(logit / T)`, T fitted on val by log loss) gives
+  T = 0.985, almost 1. It doesn't change the AUC. Fitting T on the first half
+  of val (by time) and measuring on the second half also lowered the ECE (0.0024
+  → 0.0017), so we keep it: the served model uses `sigmoid(logit / 0.9853)`.
+- Code: `ml/src/cfcoach_ml/calibrate.py`. Run `python -m cfcoach_ml.calibrate`
+  from `ml/` after `mlp.py`. It writes `ml/artifacts/calibration.json` and this
+  plot.
