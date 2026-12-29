@@ -102,3 +102,54 @@ All numbers are on the **val** part of the T2.2 split (2026-06-22 to
 - Code: `ml/src/cfcoach_ml/calibrate.py`. Run `python -m cfcoach_ml.calibrate`
   from `ml/` after `mlp.py`. It writes `ml/artifacts/calibration.json` and this
   plot.
+
+## Final test (T2.7)
+
+Run once, on 2026-12-29, with `python -m cfcoach_ml.final_test` from `ml/`. The
+test part is 2026-10-07 to 2026-12-18 (94,989 attempts, solve rate 0.9552). All
+models were fitted on train and chosen on val before this run, and nothing was
+changed after it. Before the run, the same script was run on val, and it gave
+exactly the val numbers above.
+
+All test rows:
+
+| model | AUC | log loss | ECE |
+|---|---|---|---|
+| elo | 0.6051 | 0.8109 | 0.2891 |
+| logreg | 0.7062 | 0.1752 | 0.0230 |
+| mlp (no T) | 0.7433 | 0.1843 | 0.0316 |
+| mlp | 0.7433 | 0.1841 | 0.0307 |
+
+Only rows whose problem has a rating (72,667 rows):
+
+| model | AUC | log loss | ECE |
+|---|---|---|---|
+| elo | 0.6426 | 1.0005 | 0.3716 |
+| logreg | 0.7335 | 0.1642 | 0.0103 |
+| mlp (no T) | 0.7829 | 0.1546 | 0.0017 |
+| mlp | 0.7829 | 0.1547 | 0.0019 |
+
+- The model order holds on test in both tables: by AUC, MLP > logistic
+  regression > Elo.
+- 23.5% of test rows are problems without a Codeforces rating yet (new
+  contests, rated some weeks later), against 0.09% in val. For them the models
+  don't know the problem's difficulty.
+- **Rated problems:** the MLP is close to val (AUC 0.7829 vs 0.7982, log loss
+  0.1546 vs 0.1552) and still well calibrated (ECE 0.0017).
+- **All rows:** the MLP's AUC drops to 0.7433, and it is poorly calibrated
+  (ECE 0.0307, above our 0.01 line). Its log loss (0.1841) is even worse than
+  the logistic regression's (0.1752). Train had almost no unrated problems, so
+  the MLP never learned what to do when the rating is missing.
+- So `p_solve` can be trusted for rated problems, not for unrated ones. The
+  coach should not show a percentage for an unrated problem (or should use a
+  fallback) — to handle in Phase 3, not by changing this model after the test.
+- The temperature from T2.6 didn't help on rated test rows (ECE 0.0017 →
+  0.0019, log loss 0.1546 → 0.1547). The change is tiny either way. It is kept,
+  because it was chosen before the test.
+- ECE uses 10 equal-count bins. Equal p values stay in one bin, so Elo (25.8%
+  of test rows get its fallback value) has fewer bins.
+- Known limit: `problem_rating` is the rating in the database today. For an
+  attempt during or just after a contest, that rating was not public yet, so
+  train and val may be a little too easy.
+- Results: `ml/artifacts/test_metrics.json`. The script refuses to run on test
+  again while that file exists.

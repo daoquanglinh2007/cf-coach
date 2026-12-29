@@ -37,7 +37,9 @@ def calibration_table(
     p: np.ndarray, y: np.ndarray, n_bins: int = N_BINS
 ) -> pd.DataFrame:
     """Equal-count bins by p: rows, mean predicted p and real solve rate per bin."""
-    df = pd.DataFrame({"bin": pd.qcut(p, n_bins, labels=False), "p": p, "y": y})
+    df = pd.DataFrame(
+        {"bin": pd.qcut(p, n_bins, labels=False, duplicates="drop"), "p": p, "y": y}
+    )
     return df.groupby("bin").agg(n=("y", "size"), p=("p", "mean"), y=("y", "mean"))
 
 
