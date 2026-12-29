@@ -234,6 +234,37 @@ event at exactly the same time does not count.
   keep it because the coach only recommends problems that already have a
   rating.
 
+## Problem statements (T2.10)
+
+`problems.statement` comes from the Hugging Face dataset
+[open-r1/codeforces](https://huggingface.co/datasets/open-r1/codeforces)
+(default config, `train` + `test`, 10,024 problems up to contest 2067), by the
+Open R1 team at Hugging Face, license
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We use the
+`description`, `input_format`, `output_format` and `interaction_format`
+columns, joined into one text with "Input" / "Output" / "Interaction" titles.
+
+| | problems | with a statement |
+|---|---|---|
+| all | 11,637 | 9,998 (85.9%) |
+| contests up to 2067 | 10,183 | 98.2% |
+| contests after 2067 | 1,454 | 0% |
+| attempts (by their problem) | — | 67.6% |
+
+- Matched by id (`2046/A` → `2046A`) and by the dataset's `aliases` (the same
+  problem in a parallel Div. 1 / Div. 2 round). Aliases add 238 matches.
+- Not matched: 42 problems with no `description` in the dataset (mostly April
+  Fools rounds, where the statement is a picture), contests that the dataset
+  doesn't have (for example 2052, 1938, 1089/1090, 802), and every contest
+  after 2067.
+- Only real statements are stored. For the others `statement` is `NULL`, and
+  T2.11 embeds "name. Tags: …. Rating: …." instead (`problem_text()`).
+  Because users practise recent problems, about a third of attempts are on
+  problems with only this fallback text.
+- Code: `ml/src/cfcoach_ml/statements.py`. Run
+  `python -m cfcoach_ml.statements` from `ml/`. It downloads only these 6
+  columns (about 8 MB, not the 2.76 GB with test cases) and can be run again.
+
 ## Exploration (T2.1)
 
 Loaded with `ml/src/cfcoach_ml/db.py` (one function per table). The plots and
