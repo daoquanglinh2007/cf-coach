@@ -16,6 +16,7 @@ dependencies = [
     "numpy>=2.5.3",
     "onnx>=1.23.2",
     "onnxruntime>=1.30.0",
+    "onnxscript>=0.7.2",
     "pandas>=3.0.6",
     "protobuf>=7.36.2",
     "psycopg[binary,pool]>=3.3.6",
