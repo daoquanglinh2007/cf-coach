@@ -265,6 +265,33 @@ columns, joined into one text with "Input" / "Output" / "Interaction" titles.
   `python -m cfcoach_ml.statements` from `ml/`. It downloads only these 6
   columns (about 8 MB, not the 2.76 GB with test cases) and can be run again.
 
+## Embeddings (T2.11)
+
+`problems.embedding` is `all-MiniLM-L6-v2` (sentence-transformers, 384
+numbers, normalized) of `problem_text()`: the statement when there is one
+(9,998 problems), else "name. Tags: …. Rating: …." (1,639 problems). The model
+reads only the first 256 tokens, so mostly the legend. HNSW index with
+`vector_cosine_ops` (migration `00004`); queries use `<=>` (cosine distance).
+
+Checked with the 5 nearest neighbours of 5 problems:
+
+- 20C Dijkstra?: very good, all shortest paths / graphs (distance 0.18–0.31).
+- 4A Watermelon: the same story (fruit, candies, sharing), not the same idea.
+- 1A Theatre Square, 1324D Pair of Topics: some shared words, not the same
+  technique (distance 0.43–0.50).
+- 2276A Perfect Sandwiches (fallback text only): only other fallback problems.
+
+Known issues:
+
+- Problems with a statement and problems with only the fallback text form two
+  separate groups: 99.9% of the 5 nearest neighbours are of the same kind. So
+  similar problems for a recent problem are always recent problems.
+- 428 pairs are almost the same vector (distance < 0.01): easy/hard versions
+  with the same legend (1015E1 / 1015E2) and problems reused in another
+  contest (1077A / 1532B).
+- Code: `ml/src/cfcoach_ml/embed.py`, run `python -m cfcoach_ml.embed` from
+  `ml/` (about 12 minutes on a laptop CPU). It can be run again.
+
 ## Exploration (T2.1)
 
 Loaded with `ml/src/cfcoach_ml/db.py` (one function per table). The plots and
