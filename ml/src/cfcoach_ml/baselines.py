@@ -30,12 +30,22 @@ def elo_proba(df: pd.DataFrame, fallback: float) -> np.ndarray:
     return p.fillna(fallback).to_numpy()
 
 
-LOG_COLS = ["n_contests", "days_since_solve", "tag_n"]
+LOG_COLS = [
+    "n_contests",
+    "days_since_solve",
+    "tag_n",
+    "user_known_n",
+    "band_n",
+    "att_7d",
+    "att_30d",
+    "solves_30d",
+    "problem_age",
+]
 PLAIN_COLS = [c for c in FEATURES if c not in LOG_COLS]
 
 
-def make_logreg() -> Pipeline:
-    """Fill missing values, take log1p of long-tailed columns, scale, then fit."""
+def make_prep() -> ColumnTransformer:
+    """Fill missing values, take log1p of long-tailed columns, then scale."""
     log_part = make_pipeline(
         FunctionTransformer(np.log1p, feature_names_out="one-to-one"),
         SimpleImputer(strategy="median", add_indicator=True),
@@ -44,10 +54,14 @@ def make_logreg() -> Pipeline:
     plain_part = make_pipeline(
         SimpleImputer(strategy="median", add_indicator=True), StandardScaler()
     )
-    prep = ColumnTransformer(
+    return ColumnTransformer(
         [("log", log_part, LOG_COLS), ("plain", plain_part, PLAIN_COLS)]
     )
-    return make_pipeline(prep, LogisticRegression(max_iter=1000))
+
+
+def make_logreg() -> Pipeline:
+    """make_prep(), then a logistic regression."""
+    return make_pipeline(make_prep(), LogisticRegression(max_iter=1000))
 
 
 def run_baselines(train: pd.DataFrame, val: pd.DataFrame) -> dict[str, dict]:
