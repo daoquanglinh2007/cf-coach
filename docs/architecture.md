@@ -11,7 +11,7 @@ This doc describes the system **as it is in the repo**, with planned parts marke
 | Component | Tech | Owns |
 |---|---|---|
 | `web/` | React + TypeScript + Vite + Tailwind v4 | The dashboard. Talks only to the Go API (Vite proxies `/api` → `:8080` in dev). |
-| `api/` — HTTP server (`cmd/api`) | Go, chi, pgx v5, go-redis, sqlc | All public HTTP. Enqueues sync jobs. Similar-problem search via pgvector *(planned)*. |
+| `api/` — HTTP server (`cmd/api`) | Go, chi, pgx v5, go-redis, sqlc | All public HTTP. Enqueues sync jobs. Calls the ML server through `internal/mlclient` (gRPC, 800 ms deadline). Similar-problem search via pgvector *(planned)*. |
 | `api/` — worker (`cmd/worker`) | Go, asynq | Codeforces ingestion jobs (`sync_user`, daily `refresh_problems`) and the database writes they make. |
 | `api/` — collect (`cmd/collect`) | Go, asynq client | One-off CLI: samples rated users by band from `user.ratedList` and enqueues bulk syncs on the `low` queue (T1.11). |
 | `api/` — enqueue (`cmd/enqueue`) | Go, asynq client | Dev CLI: enqueue one `sync_user` or `refresh_problems` task by hand. |
@@ -175,11 +175,11 @@ Task settings: `MaxRetry(3)`, `Timeout(3 min)`, `Retention(1 h)` so finished job
 
 See `docs/data.md` for what the first run collected.
 
-**Recommend** *(ML side built, T3.1–T3.2; Go side planned, T3.3–T3.6)*
+**Recommend** *(ML side and Go client built, T3.1–T3.3; endpoint planned, T3.4–T3.6)*
 1. `GET /api/users/{handle}/recommendations` → Go checks the Redis cache.
 2. On a miss, Go calls `CoachService.Recommend` over gRPC with an 800 ms deadline.
 3. The ML server loads `problems`, `first_seen` and `model.onnx` once at startup. Per call it reads one user's attempts and rating history from a psycopg pool, takes rated, never-tried, non-`*special` problems from rating − 200 to + 400, builds their features with the training code (`build_features`), keeps the user's own 20–60% quantile band of `p_solve`, puts the 3 weakest tags first and allows at most 3 per tag (~130–370 ms).
-4. Error codes: `INVALID_ARGUMENT` (bad handle, `count` not 1..50, > 500 ids), `NOT_FOUND` (handle not in `users`), `FAILED_PRECONDITION` (no rated contest), `UNAVAILABLE` (database down). `PredictSolve` leaves out unknown and unrated problems.
+4. Error codes: `INVALID_ARGUMENT` (bad handle, `count` not 1..50, > 500 ids), `NOT_FOUND` (handle not in `users`), `FAILED_PRECONDITION` (no rated contest), `UNAVAILABLE` (database down). `PredictSolve` leaves out unknown and unrated problems. The Go client turns these codes into `ErrInvalidArgument`, `ErrNotFound`, `ErrNoRating` and `ErrUnavailable`. `UNAVAILABLE` and `DEADLINE_EXCEEDED` both become `ErrUnavailable`, which means: use the fallback.
 5. If the ML service is down or slow, Go falls back to an Elo-based estimate, so the user always gets an answer.
 
 **Similar problems** *(planned, T3.5)*: Go queries `problems.embedding` with pgvector nearest-neighbour search (HNSW index added in T2.11).
