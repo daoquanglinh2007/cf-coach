@@ -54,7 +54,7 @@ def weak_tags(
     per_tag = a[["tags", "solved"]].explode("tags").rename(columns={"tags": "tag"})
     per_tag = per_tag[per_tag["tag"].notna() & (per_tag["tag"] != SPECIAL)]
     stats = per_tag.groupby("tag")["solved"].agg(["size", "mean"])
-    below = (stats["mean"] * 100).round() < round(attempts["solved"].mean() * 100)
+    below = (stats["mean"] * 100).round() < np.round(attempts["solved"].mean() * 100)
     stats = stats[(stats["size"] >= min_tries) & below]
     stats = stats.reset_index()
     stats = stats.sort_values(["mean", "tag"]).head(k)

@@ -15,7 +15,7 @@ This doc describes the system **as it is in the repo**, with planned parts marke
 | `api/` — worker (`cmd/worker`) | Go, asynq | Codeforces ingestion jobs (`sync_user`, daily `refresh_problems`) and the database writes they make. |
 | `api/` — collect (`cmd/collect`) | Go, asynq client | One-off CLI: samples rated users by band from `user.ratedList` and enqueues bulk syncs on the `low` queue (T1.11). |
 | `api/` — enqueue (`cmd/enqueue`) | Go, asynq client | Dev CLI: enqueue one `sync_user` or `refresh_problems` task by hand. |
-| `ml/` — model server *(planned, T3.2)* | Python, ONNX Runtime, grpcio | Solve-probability inference behind gRPC. |
+| `ml/` — model server (`cfcoach_ml.serve`) | Python, ONNX Runtime, grpcio, psycopg pool | `CoachService` (Recommend, PredictSolve) on `:50051`, plus gRPC health and reflection. Picks candidates and reasons in `recommend.py`. |
 | `ml/` — training jobs *(planned, Phase 2)* | Python, PyTorch, sentence-transformers | Offline training → `model.onnx`; problem embeddings → `problems.embedding`. |
 | PostgreSQL 17 + pgvector | Docker (`compose.yaml`) | Source of truth for all data, including 384-dim problem embeddings. |
 | Redis 7 | Docker (`compose.yaml`) | Job queue (asynq), global Codeforces rate limiter, response cache. |
@@ -41,7 +41,7 @@ flowchart LR
     api["api/ HTTP server<br/>Go · chi"]
     worker["api/ worker<br/>Go · asynq"]
     collect["api/ cmd/collect<br/>Go CLI"]
-    ml["ml/ model server<br/>Python · ONNX Runtime<br/>(planned)"]
+    ml["ml/ model server<br/>Python · ONNX Runtime"]
     train["ml/ training jobs<br/>PyTorch<br/>(planned)"]
     pg[("PostgreSQL 17<br/>+ pgvector")]
     redis[("Redis 7")]
@@ -175,10 +175,12 @@ Task settings: `MaxRetry(3)`, `Timeout(3 min)`, `Retention(1 h)` so finished job
 
 See `docs/data.md` for what the first run collected.
 
-**Recommend** *(planned, T3.2–T3.6)*
+**Recommend** *(ML side built, T3.1–T3.2; Go side planned, T3.3–T3.6)*
 1. `GET /api/users/{handle}/recommendations` → Go checks the Redis cache.
 2. On a miss, Go calls `CoachService.Recommend` over gRPC with an 800 ms deadline.
-3. If the ML service is down or slow, Go falls back to an Elo-based estimate, so the user always gets an answer.
+3. The ML server loads `problems`, `first_seen` and `model.onnx` once at startup. Per call it reads one user's attempts and rating history from a psycopg pool, takes rated, never-tried, non-`*special` problems from rating − 200 to + 400, builds their features with the training code (`build_features`), keeps the user's own 20–60% quantile band of `p_solve`, puts the 3 weakest tags first and allows at most 3 per tag (~130–370 ms).
+4. Error codes: `INVALID_ARGUMENT` (bad handle, `count` not 1..50, > 500 ids), `NOT_FOUND` (handle not in `users`), `FAILED_PRECONDITION` (no rated contest), `UNAVAILABLE` (database down). `PredictSolve` leaves out unknown and unrated problems.
+5. If the ML service is down or slow, Go falls back to an Elo-based estimate, so the user always gets an answer.
 
 **Similar problems** *(planned, T3.5)*: Go queries `problems.embedding` with pgvector nearest-neighbour search (HNSW index added in T2.11).
 
@@ -221,6 +223,7 @@ make up                # Postgres + Redis in Docker
 make migrate           # apply goose migrations
 make api               # Go API on :8080
 make worker            # asynq worker (needs refresh_problems to have run once)
+make ml                # gRPC model server on :50051 (needs ml/artifacts/model.onnx)
 make web               # Vite dev server, proxies /api to :8080
 ```
 

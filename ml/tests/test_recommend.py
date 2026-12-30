@@ -142,3 +142,7 @@ def test_recommend_synthetic_user():
     # band = quantiles 0.2 and 0.6 of the 5 p values = 0.886 .. 0.918
     assert [r["problem_id"] for r in got] == ["100D", "100E"]
     assert got[0]["reason"] == "Weak tag: dp (33% solve rate)"
+
+
+def test_weak_tags_of_a_user_with_no_attempts():
+    assert weak_tags(make_attempts().iloc[:0], make_problems()) == {}
