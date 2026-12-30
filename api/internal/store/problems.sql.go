@@ -9,6 +9,48 @@ import (
 	"context"
 )
 
+const getProblemsByIDs = `-- name: GetProblemsByIDs :many
+SELECT id, contest_id, idx, name, rating, tags
+FROM problems
+WHERE id = ANY($1::text[])
+`
+
+type GetProblemsByIDsRow struct {
+	ID        string
+	ContestID int32
+	Idx       string
+	Name      string
+	Rating    *int32
+	Tags      []string
+}
+
+func (q *Queries) GetProblemsByIDs(ctx context.Context, ids []string) ([]GetProblemsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getProblemsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetProblemsByIDsRow
+	for rows.Next() {
+		var i GetProblemsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContestID,
+			&i.Idx,
+			&i.Name,
+			&i.Rating,
+			&i.Tags,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProblemIDs = `-- name: ListProblemIDs :many
 SELECT id FROM problems
 `

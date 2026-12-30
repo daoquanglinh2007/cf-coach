@@ -175,9 +175,9 @@ Task settings: `MaxRetry(3)`, `Timeout(3 min)`, `Retention(1 h)` so finished job
 
 See `docs/data.md` for what the first run collected.
 
-**Recommend** *(ML side and Go client built, T3.1–T3.3; endpoint planned, T3.4–T3.6)*
-1. `GET /api/users/{handle}/recommendations` → Go checks the Redis cache.
-2. On a miss, Go calls `CoachService.Recommend` over gRPC with an 800 ms deadline.
+**Recommend** *(built up to the endpoint, T3.1–T3.4; fallback planned, T3.6)*
+1. `GET /api/users/{handle}/recommendations` → Go checks the Redis key `rec:{handle}:{count}:{tags}` (tags sorted and lowercased). A hit returns the cached JSON (`X-Cache: HIT`).
+2. On a miss, Go calls `CoachService.Recommend` over gRPC with an 800 ms deadline, adds name, rating, tags and link from `problems`, and caches the answer for 10 minutes (errors are never cached). A completed sync deletes the handle's keys (`reccache.Clear`: `SCAN` + `DEL`).
 3. The ML server loads `problems`, `first_seen` and `model.onnx` once at startup. Per call it reads one user's attempts and rating history from a psycopg pool, takes rated, never-tried, non-`*special` problems from rating − 200 to + 400, builds their features with the training code (`build_features`), keeps the user's own 20–60% quantile band of `p_solve`, puts the 3 weakest tags first and allows at most 3 per tag (~130–370 ms).
 4. Error codes: `INVALID_ARGUMENT` (bad handle, `count` not 1..50, > 500 ids), `NOT_FOUND` (handle not in `users`), `FAILED_PRECONDITION` (no rated contest), `UNAVAILABLE` (database down). `PredictSolve` leaves out unknown and unrated problems. The Go client turns these codes into `ErrInvalidArgument`, `ErrNotFound`, `ErrNoRating` and `ErrUnavailable`. `UNAVAILABLE` and `DEADLINE_EXCEEDED` both become `ErrUnavailable`, which means: use the fallback.
 5. If the ML service is down or slow, Go falls back to an Elo-based estimate, so the user always gets an answer.
@@ -194,7 +194,7 @@ See `docs/data.md` for what the first run collected.
 | `POST` | `/api/users/{handle}/sync` | **built** — `202` + job, `400` bad handle, `409` already queued, `503` Redis down |
 | `GET` | `/api/jobs/{id}` | **built** — asynq task state, retries, last error; `404` if unknown or expired (1 h retention) |
 | `GET` | `/api/users/{handle}/profile` | **built** — rating, max rating, last sync, attempted/solved totals, per-tag attempted/solved/solve rate; `400` / `404` / `500` |
-| `GET` | `/api/users/{handle}/recommendations?count=&tag=` | planned, T3.4 |
+| `GET` | `/api/users/{handle}/recommendations?count=&tag=` | **built** — cached 10 min in Redis (`rec:{handle}:{count}:{tags}`, `X-Cache: HIT/MISS`), cleared by a completed sync. `400` bad handle, count or tag; `404` unknown user; `422` no rated contest; `503` ML server down or slow (T3.6: Elo fallback) |
 | `GET` | `/api/problems/{id}/similar?k=` | planned, T3.5 |
 
 Middleware on every request: request ID, panic recovery, 30 s timeout. The

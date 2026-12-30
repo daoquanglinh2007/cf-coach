@@ -10,7 +10,7 @@ import (
 )
 
 func TestHandleProfileRejectsBadHandle(t *testing.T) {
-	srv := NewServer(nil, nil, slog.Default(), nil, nil)
+	srv := NewServer(nil, nil, slog.Default(), nil, nil, nil)
 	handler := srv.Routes()
 
 	paths := []string{

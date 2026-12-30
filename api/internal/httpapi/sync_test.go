@@ -48,7 +48,7 @@ func TestHandleSyncRejectsBadHandle(t *testing.T) {
 	// A bad handle is refused before the queue is used, so nil is fine
 	// for every dependency. If the handler ever touched s.queue on this
 	// path, the test would panic and tell you.
-	srv := NewServer(nil, nil, slog.Default(), nil, nil)
+	srv := NewServer(nil, nil, slog.Default(), nil, nil, nil)
 	handler := srv.Routes()
 
 	paths := []string{

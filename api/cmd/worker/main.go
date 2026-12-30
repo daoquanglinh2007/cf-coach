@@ -74,7 +74,7 @@ func run(ctx context.Context) error {
 	limiter := codeforces.NewRedisLimiter(rdb)
 	cf := codeforces.NewClient("https://codeforces.com/api", limiter)
 	in := ingest.New(pool, cf)
-	h := worker.NewHandlers(store.New(pool), in)
+	h := worker.NewHandlers(store.New(pool), in, rdb)
 
 	srv := asynq.NewServerFromRedisClient(rdb, asynq.Config{
 		Concurrency:    2,

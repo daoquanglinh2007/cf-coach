@@ -8,20 +8,24 @@ import (
 	"time"
 
 	"github.com/daoquanglinh2007/cf-coach/api/internal/ingest"
+	"github.com/daoquanglinh2007/cf-coach/api/internal/reccache"
 	"github.com/daoquanglinh2007/cf-coach/api/internal/store"
 	"github.com/daoquanglinh2007/cf-coach/api/internal/tasks"
 	"github.com/hibiken/asynq"
+	"github.com/redis/go-redis/v9"
 )
 
 type Handlers struct {
-	q  *store.Queries
-	in *ingest.Ingester
+	q   *store.Queries
+	in  *ingest.Ingester
+	rdb *redis.Client
 }
 
-func NewHandlers(q *store.Queries, in *ingest.Ingester) *Handlers {
+func NewHandlers(q *store.Queries, in *ingest.Ingester, rdb *redis.Client) *Handlers {
 	return &Handlers{
-		q:  q,
-		in: in,
+		q:   q,
+		in:  in,
+		rdb: rdb,
 	}
 }
 
@@ -82,7 +86,14 @@ func (h *Handlers) HandleSyncUser(ctx context.Context, t *asynq.Task) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("sync_user completed", "handle", payload.Handle, "new_submissions", res.NewSubmissions)
+
+	// New data, so old recommendations are stale. The sync itself worked,
+	// so a Redis error is only logged: the keys expire in 10 minutes anyway.
+	deleted, err := reccache.Clear(fctx, h.rdb, payload.Handle)
+	if err != nil {
+		slog.Warn("clear recommendations cache", "handle", payload.Handle, "err", err)
+	}
+	slog.Info("sync_user completed", "handle", payload.Handle, "new_submissions", res.NewSubmissions, "cache_keys_deleted", deleted)
 	return nil
 }
 

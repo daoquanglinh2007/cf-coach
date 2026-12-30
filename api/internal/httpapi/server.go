@@ -20,9 +20,10 @@ type Server struct {
 	queue     *asynq.Client
 	inspector *asynq.Inspector
 	q         *store.Queries
+	ml        Recommender
 }
 
-func NewServer(pool *pgxpool.Pool, rdb *redis.Client, logger *slog.Logger, queue *asynq.Client, inspector *asynq.Inspector) *Server {
+func NewServer(pool *pgxpool.Pool, rdb *redis.Client, logger *slog.Logger, queue *asynq.Client, inspector *asynq.Inspector, ml Recommender) *Server {
 	return &Server{
 		pool:      pool,
 		rdb:       rdb,
@@ -30,6 +31,7 @@ func NewServer(pool *pgxpool.Pool, rdb *redis.Client, logger *slog.Logger, queue
 		queue:     queue,
 		inspector: inspector,
 		q:         store.New(pool),
+		ml:        ml,
 	}
 }
 
@@ -44,6 +46,7 @@ func (s *Server) Routes() http.Handler {
 	r.Get("/api/jobs/{id}", s.handleGetJob)
 	r.Post("/api/users/{handle}/sync", s.handleSync)
 	r.Get("/api/users/{handle}/profile", s.handleProfile)
+	r.Get("/api/users/{handle}/recommendations", s.handleRecommendations)
 
 	return r
 }

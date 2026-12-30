@@ -12,6 +12,7 @@ import (
 	"net/http"
 
 	"github.com/daoquanglinh2007/cf-coach/api/internal/httpapi"
+	"github.com/daoquanglinh2007/cf-coach/api/internal/mlclient"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -42,6 +43,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	dbURL := mustEnv("DATABASE_URL")
 	redisAddr := mustEnv("REDIS_ADDR")
 	apiPort := mustEnv("API_PORT")
+	mlAddr := mustEnv("ML_ADDR")
 
 	slog.Info("config loaded", "port", apiPort)
 
@@ -70,10 +72,17 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	slog.Info("redis connected")
 
+	// Does not connect yet, so the API starts even when the ML server is down.
+	ml, err := mlclient.New(mlAddr)
+	if err != nil {
+		return fmt.Errorf("create ml client: %w", err)
+	}
+	defer ml.Close()
+
 	queue := asynq.NewClientFromRedisClient(rdb)
 	inspector := asynq.NewInspectorFromRedisClient(rdb)
 
-	api := httpapi.NewServer(pool, rdb, logger, queue, inspector)
+	api := httpapi.NewServer(pool, rdb, logger, queue, inspector, ml)
 	slog.Info("starting server", "port", apiPort)
 
 	srv := &http.Server{
