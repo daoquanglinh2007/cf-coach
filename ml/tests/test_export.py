@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import onnx
 import pandas as pd
 import pytest
 import torch
@@ -27,16 +28,41 @@ def test_build_inputs_matches_scikit_learn():
     np.testing.assert_allclose(got, expected, rtol=0, atol=1e-6)
 
 
-@pytest.mark.skipif(
+needs_model = pytest.mark.skipif(
     not (MODEL.exists() and META.exists()), reason="run export_onnx first"
 )
+
+
+def random_inputs(n_columns: int, n_vocab: int) -> tuple[np.ndarray, np.ndarray]:
+    """1000 rows of x and tags; the first 10 rows have no tags."""
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(1000, n_columns)).astype(np.float32)
+    tags = rng.integers(0, n_vocab + 1, size=(1000, 5))
+    tags[:10] = 0
+    return x, tags
+
+
+@needs_model
 def test_onnx_matches_pytorch_on_1000_rows():
     meta = json.loads(META.read_text())
     served, vocab = load_served(len(meta["columns"]))
-    rng = np.random.default_rng(0)
-    x = rng.normal(size=(1000, len(meta["columns"]))).astype(np.float32)
-    tags = rng.integers(0, len(vocab) + 1, size=(1000, 5))
-    tags[:10] = 0  # rows without tags
+    x, tags = random_inputs(len(meta["columns"]), len(vocab))
     with torch.no_grad():
         p_torch = served(torch.tensor(x), torch.tensor(tags)).numpy()
     assert np.abs(p_torch - onnx_proba(x, tags)).max() < 1e-4
+
+
+@needs_model
+def test_served_matches_the_trained_model():
+    meta = json.loads(META.read_text())
+    served, vocab = load_served(len(meta["columns"]))
+    x, tags = map(torch.tensor, random_inputs(len(meta["columns"]), len(vocab)))
+    with torch.no_grad():
+        got = served(x, tags)
+        expected = torch.sigmoid(served.model(x, tags) / served.temperature)
+    assert (got - expected).abs().max() < 1e-6
+
+
+@needs_model
+def test_onnx_graph_has_no_loop():
+    assert "Loop" not in {n.op_type for n in onnx.load(MODEL).graph.node}

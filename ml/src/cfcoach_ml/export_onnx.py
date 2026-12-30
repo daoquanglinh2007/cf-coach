@@ -69,7 +69,13 @@ class Served(nn.Module):
         self.temperature = temperature
 
     def forward(self, x: torch.Tensor, tags: torch.Tensor) -> torch.Tensor:
-        return torch.sigmoid(self.model(x, tags) / self.temperature)
+        # EmbeddingBag would export as a Loop over the rows (slow), so take
+        # the mean of the non-padding tag vectors by hand.
+        emb = nn.functional.embedding(tags, self.model.tags.weight)
+        mask = (tags != 0).unsqueeze(2).to(emb.dtype)
+        mean = (emb * mask).sum(1) / mask.sum(1).clamp(min=1)
+        logit = self.model.mlp(torch.cat([x, mean], dim=1)).squeeze(1)
+        return torch.sigmoid(logit / self.temperature)
 
 
 def load_served(n_num: int) -> tuple[Served, dict[str, int]]:
