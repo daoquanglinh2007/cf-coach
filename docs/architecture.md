@@ -11,7 +11,7 @@ This doc describes the system **as it is in the repo**, with planned parts marke
 | Component | Tech | Owns |
 |---|---|---|
 | `web/` | React + TypeScript + Vite + Tailwind v4 | The dashboard. Talks only to the Go API (Vite proxies `/api` → `:8080` in dev). |
-| `api/` — HTTP server (`cmd/api`) | Go, chi, pgx v5, go-redis, sqlc | All public HTTP. Enqueues sync jobs. Calls the ML server through `internal/mlclient` (gRPC, 800 ms deadline). Similar-problem search via pgvector *(planned)*. |
+| `api/` — HTTP server (`cmd/api`) | Go, chi, pgx v5, go-redis, sqlc | All public HTTP. Enqueues sync jobs. Calls the ML server through `internal/mlclient` (gRPC, 800 ms deadline). Similar problems via pgvector (HNSW, `<=>`). |
 | `api/` — worker (`cmd/worker`) | Go, asynq | Codeforces ingestion jobs (`sync_user`, daily `refresh_problems`) and the database writes they make. |
 | `api/` — collect (`cmd/collect`) | Go, asynq client | One-off CLI: samples rated users by band from `user.ratedList` and enqueues bulk syncs on the `low` queue (T1.11). |
 | `api/` — enqueue (`cmd/enqueue`) | Go, asynq client | Dev CLI: enqueue one `sync_user` or `refresh_problems` task by hand. |
@@ -182,7 +182,7 @@ See `docs/data.md` for what the first run collected.
 4. Error codes: `INVALID_ARGUMENT` (bad handle, `count` not 1..50, > 500 ids), `NOT_FOUND` (handle not in `users`), `FAILED_PRECONDITION` (no rated contest), `UNAVAILABLE` (database down). `PredictSolve` leaves out unknown and unrated problems. The Go client turns these codes into `ErrInvalidArgument`, `ErrNotFound`, `ErrNoRating` and `ErrUnavailable`. `UNAVAILABLE` and `DEADLINE_EXCEEDED` both become `ErrUnavailable`, which means: use the fallback.
 5. If the ML service is down or slow, Go falls back to an Elo-based estimate, so the user always gets an answer.
 
-**Similar problems** *(planned, T3.5)*: Go queries `problems.embedding` with pgvector nearest-neighbour search (HNSW index added in T2.11).
+**Similar problems** *(built, T3.5)*: Go queries `problems.embedding` with pgvector nearest-neighbour search (HNSW index added in T2.11). Two queries: the problem's embedding by id, then `ORDER BY embedding <=> $1 LIMIT k` without the problem itself. k is 1..20 because `hnsw.ef_search` (40) limits one scan. ~1 ms, see `docs/perf.md`.
 
 **Train** *(planned, Phase 2)*: Python reads `attempts`, splits by time, builds leak-free features, trains Elo / logistic / MLP models, calibrates, and exports `model.onnx`.
 
@@ -195,7 +195,7 @@ See `docs/data.md` for what the first run collected.
 | `GET` | `/api/jobs/{id}` | **built** — asynq task state, retries, last error; `404` if unknown or expired (1 h retention) |
 | `GET` | `/api/users/{handle}/profile` | **built** — rating, max rating, last sync, attempted/solved totals, per-tag attempted/solved/solve rate; `400` / `404` / `500` |
 | `GET` | `/api/users/{handle}/recommendations?count=&tag=` | **built** — cached 10 min in Redis (`rec:{handle}:{count}:{tags}`, `X-Cache: HIT/MISS`), cleared by a completed sync. `400` bad handle, count or tag; `404` unknown user; `422` no rated contest; `503` ML server down or slow (T3.6: Elo fallback) |
-| `GET` | `/api/problems/{id}/similar?k=` | planned, T3.5 |
+| `GET` | `/api/problems/{id}/similar?k=` | **built** — k nearest problems by embedding (default 5, max 20), `similarity` = 1 − cosine distance. `400` bad id or k; `404` unknown problem; `422` no embedding yet |
 
 Middleware on every request: request ID, panic recovery, 30 s timeout. The
 server has read/write/idle timeouts and shuts down gracefully on SIGINT/SIGTERM.

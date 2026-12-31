@@ -21,7 +21,9 @@ sql:
               pointer: true
 
           - db_type: "vector"
-            go_type: "github.com/pgvector/pgvector-go.Vector"
+            go_type:
+              import: "github.com/pgvector/pgvector-go"
+              type: "Vector"
 
           - db_type: "vector"
             nullable: true

@@ -7,7 +7,21 @@ package store
 
 import (
 	"context"
+
+	pgvector_go "github.com/pgvector/pgvector-go"
 )
+
+const getProblemEmbedding = `-- name: GetProblemEmbedding :one
+SELECT embedding FROM problems
+WHERE id = $1
+`
+
+func (q *Queries) GetProblemEmbedding(ctx context.Context, id string) (*pgvector_go.Vector, error) {
+	row := q.db.QueryRow(ctx, getProblemEmbedding, id)
+	var embedding *pgvector_go.Vector
+	err := row.Scan(&embedding)
+	return embedding, err
+}
 
 const getProblemsByIDs = `-- name: GetProblemsByIDs :many
 SELECT id, contest_id, idx, name, rating, tags
@@ -68,6 +82,59 @@ func (q *Queries) ListProblemIDs(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSimilarProblems = `-- name: ListSimilarProblems :many
+SELECT id, contest_id, idx, name, rating, tags,
+  (embedding <=> $1::vector)::float8 AS distance
+FROM problems
+WHERE id <> $2
+ORDER BY embedding <=> $1::vector
+LIMIT $3::int
+`
+
+type ListSimilarProblemsParams struct {
+	Embedding pgvector_go.Vector
+	ID        string
+	K         int32
+}
+
+type ListSimilarProblemsRow struct {
+	ID        string
+	ContestID int32
+	Idx       string
+	Name      string
+	Rating    *int32
+	Tags      []string
+	Distance  float64
+}
+
+func (q *Queries) ListSimilarProblems(ctx context.Context, arg ListSimilarProblemsParams) ([]ListSimilarProblemsRow, error) {
+	rows, err := q.db.Query(ctx, listSimilarProblems, arg.Embedding, arg.ID, arg.K)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSimilarProblemsRow
+	for rows.Next() {
+		var i ListSimilarProblemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContestID,
+			&i.Idx,
+			&i.Name,
+			&i.Rating,
+			&i.Tags,
+			&i.Distance,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

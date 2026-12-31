@@ -47,6 +47,7 @@ func (s *Server) Routes() http.Handler {
 	r.Post("/api/users/{handle}/sync", s.handleSync)
 	r.Get("/api/users/{handle}/profile", s.handleProfile)
 	r.Get("/api/users/{handle}/recommendations", s.handleRecommendations)
+	r.Get("/api/problems/{id}/similar", s.handleSimilar)
 
 	return r
 }

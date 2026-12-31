@@ -185,12 +185,16 @@ func (s *Server) addProblemDetails(ctx context.Context, handle string, recs mlcl
 			Name:      p.Name,
 			Rating:    p.Rating,
 			Tags:      p.Tags,
-			URL:       fmt.Sprintf("https://codeforces.com/contest/%d/problem/%s", p.ContestID, p.Idx),
+			URL:       problemURL(p.ContestID, p.Idx),
 			PSolve:    it.PSolve,
 			Reason:    it.Reason,
 		})
 	}
 	return RecommendationsResponse{Handle: handle, Items: items, ModelVersion: recs.ModelVersion}, nil
+}
+
+func problemURL(contestID int32, idx string) string {
+	return fmt.Sprintf("https://codeforces.com/contest/%d/problem/%s", contestID, idx)
 }
 
 func (s *Server) writeMLError(w http.ResponseWriter, handle string, err error) {
